@@ -25,6 +25,9 @@ permissions:
 jobs:
   plan:
     name: 🗺️ plan
+    # Mirror pushes only make sense in the canonical repo; forks never have the
+    # mirror credentials and would only produce failing runs.
+    if: github.repository == 'oSoWoSo/oco'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -48,6 +51,7 @@ jobs:
 
   sync:
     name: 🫸 ${{ matrix.host }}
+    if: github.repository == 'oSoWoSo/oco'
     needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 10

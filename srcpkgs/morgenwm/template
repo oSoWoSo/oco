@@ -1,6 +1,6 @@
 # Template file for 'morgenwm'
 pkgname=morgenwm
-version=0.4.1
+version=0.5.0
 revision=1
 hostmakedepends="nim pkg-config"
 makedepends="libxkbcommon-devel wayland-devel"
@@ -11,7 +11,7 @@ license="GPL-3.0-only"
 homepage="https://codeberg.org/LinuxNation/MorgenWM"
 changelog="https://codeberg.org/LinuxNation/MorgenWM/raw/branch/master/CHANGELOG.md"
 distfiles="https://codeberg.org/LinuxNation/MorgenWM/archive/v${version}.tar.gz"
-checksum=a0574354c5fa6674f6b28929985fe9f952ae90c5bc2f0f2cfb0d3b6133b88b13
+checksum=d534485485ebe33b3d5a42d0f595682ccbbb7e0d6bef984708bdbbbb00ca7d79
 conf_files="/etc/morgenwm/config.toml"
 
 do_build() {

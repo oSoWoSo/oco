@@ -28,6 +28,7 @@ concurrency:
 jobs:
   request:
     name: Regenerate repository metadata
+    if: github.repository == 'oSoWoSo/oco'
     runs-on: ubuntu-latest
     steps:
       - name: Refuse publishing from non-OCO refs
@@ -61,6 +62,7 @@ jobs:
 
   publish:
     needs: request
+    if: github.repository == 'oSoWoSo/oco'
     uses: ./.github/workflows/write-surfer.yml
     with:
       destination: production

@@ -22,7 +22,8 @@ jobs:
       ${{ github.event.workflow_run.event == 'pull_request' &&
           github.event.workflow_run.conclusion == 'success' &&
           startsWith(github.event.workflow_run.head_branch, 'autobump/') &&
-          github.event.workflow_run.head_repository.full_name == github.repository }}
+          github.event.workflow_run.head_repository.full_name == github.repository &&
+          github.repository == 'oSoWoSo/oco' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     concurrency:
@@ -86,6 +87,7 @@ jobs:
 
   publish:
     needs: prepare
+    if: github.repository == 'oSoWoSo/oco'
     uses: ./.github/workflows/write-surfer.yml
     with:
       destination: production
@@ -94,6 +96,7 @@ jobs:
 
   close-issues:
     needs: [prepare, publish]
+    if: github.repository == 'oSoWoSo/oco'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

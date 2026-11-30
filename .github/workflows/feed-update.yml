@@ -24,6 +24,7 @@ env:
 
 jobs:
   package-update:
+    if: github.repository == 'oSoWoSo/oco'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 

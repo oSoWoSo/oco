@@ -32,6 +32,7 @@ permissions:
 jobs:
   vur-check:
     name: VUR check
+    if: github.repository == 'oSoWoSo/oco'
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:

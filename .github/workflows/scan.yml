@@ -42,7 +42,7 @@ jobs:
           SCAN_PKG: ${{ inputs.pkg }}
         run: bash .github/scripts/scan-detect.sh
       - name: Open issues
-        if: steps.scan.outputs.count != ''
+        if: steps.scan.outputs.count != '' && github.repository == 'oSoWoSo/oco'
         env:
           GH_TOKEN: ${{ secrets.WORKFLOWS }}
         run: bash .github/scripts/scan-issues.sh

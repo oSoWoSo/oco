@@ -127,8 +127,9 @@ jobs:
     needs: detect
     if: >-
       ${{
-        (github.event_name == 'push' && github.ref_name == 'testing') ||
-        (github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'testing')
+        github.repository == 'oSoWoSo/oco' &&
+        ((github.event_name == 'push' && github.ref_name == 'testing') ||
+         (github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'testing'))
       }}
     uses: ./.github/workflows/sync-testing.yml
 
@@ -393,6 +394,7 @@ jobs:
     # overrides GitHub's implicit success() across that skipped ancestor.
     if: >-
       ${{
+        github.repository == 'oSoWoSo/oco' &&
         !cancelled() &&
         needs.detect.result == 'success' &&
         needs.build.result == 'success' &&
@@ -431,7 +433,7 @@ jobs:
 
   publish:
     needs: [detect, publish-request]
-    if: ${{ !cancelled() && needs.detect.result == 'success' && needs.publish-request.result == 'success' }}
+    if: ${{ github.repository == 'oSoWoSo/oco' && !cancelled() && needs.detect.result == 'success' && needs.publish-request.result == 'success' }}
     uses: ./.github/workflows/write-surfer.yml
     with:
       destination: ${{ needs.detect.outputs.publish_target }}
@@ -442,7 +444,7 @@ jobs:
   close-update-issues:
     name: Close resolved update issues
     needs: [detect, publish]
-    if: ${{ !cancelled() && needs.detect.result == 'success' && needs.publish.result == 'success' && needs.detect.outputs.publish_target == 'production' }}
+    if: ${{ github.repository == 'oSoWoSo/oco' && !cancelled() && needs.detect.result == 'success' && needs.publish.result == 'success' && needs.detect.outputs.publish_target == 'production' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

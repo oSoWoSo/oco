@@ -1,8 +1,8 @@
 # Template file for 'luciole-git'
 pkgname=luciole-git
-version=0.1.0.20261128
+version=0.1.0.20261129
 revision=1
-_commit=2a4e92045a3ddabd32568b1b792279e036a9080f
+_commit=ac9ad19581e4d721e2a99caf534e142ab25b7bfe
 build_style=meson
 configure_args="-Dbuild_revision=${_commit}"
 make_check_args="--exclude=operation-activity --exclude=thumbnail --exclude=archive-service --print-errorlogs"
@@ -20,7 +20,7 @@ maintainer="Coolllyn <leanhduc673@gmail.com>"
 license="MIT"
 homepage="https://github.com/noctalia-dev/luciole"
 distfiles="https://github.com/noctalia-dev/luciole/archive/${_commit}.tar.gz"
-checksum=9cc2f9a56179d2de0774990757e5d0be6630fa5ba062b30c375140f5f7ec70b6
+checksum=95dd6f37be658431ce81c228fb919df442696e270395bcfe169821b929c2e455
 
 # chroot HOME=/tmp collides with hardcoded /tmp paths in upstream tests
 make_check_pre="env HOME=/tmp/luciole-check-home"

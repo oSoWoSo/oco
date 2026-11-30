@@ -98,6 +98,7 @@
 !/srcpkgs/cosmic-viewer
 !/srcpkgs/cosmic-wallpapers
 !/srcpkgs/cosmic-workspaces-epoch
+!/srcpkgs/CRC-akira
 !/srcpkgs/CRC-black-hole
 !/srcpkgs/CRC-brgvos
 !/srcpkgs/CRC-brgvos-testing
@@ -118,7 +119,6 @@
 !/srcpkgs/CRC-sonicde
 !/srcpkgs/CRC-split
 !/srcpkgs/CRC-voiders
-!/srcpkgs/CRC-vostock
 !/srcpkgs/CRC-xlibre
 !/srcpkgs/crush
 !/srcpkgs/cwal

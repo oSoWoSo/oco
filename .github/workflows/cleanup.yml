@@ -32,6 +32,7 @@ permissions:
 
 jobs:
   request:
+    if: github.repository == 'oSoWoSo/oco'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -66,6 +67,7 @@ jobs:
 
   publish:
     needs: request
+    if: github.repository == 'oSoWoSo/oco'
     uses: ./.github/workflows/write-surfer.yml
     with:
       destination: ${{ inputs.repository_prefix == 'testing' && 'testing' || 'production' }}

@@ -131,6 +131,7 @@ jobs:
   bump:
     name: 📦 ${{ needs.resolve.outputs.target || inputs.group }}
     needs: resolve
+    if: github.repository == 'oSoWoSo/oco'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     concurrency:

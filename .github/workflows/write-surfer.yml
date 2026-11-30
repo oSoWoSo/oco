@@ -25,6 +25,7 @@ permissions:
 jobs:
   publish:
     name: Publish ${{ inputs.destination }}
+    if: github.repository == 'oSoWoSo/oco'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     concurrency:

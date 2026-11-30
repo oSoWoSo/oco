@@ -19,7 +19,7 @@ permissions:
 jobs:
   from-codeberg:
     name: Mirror Codeberg PR to GitHub
-    if: github.event_name == 'repository_dispatch'
+    if: github.event_name == 'repository_dispatch' && github.repository == 'oSoWoSo/oco'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -45,7 +45,7 @@ jobs:
 
   to-codeberg:
     name: Mirror GitHub PR to Codeberg
-    if: github.event_name == 'pull_request_target'
+    if: github.event_name == 'pull_request_target' && github.repository == 'oSoWoSo/oco'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -79,7 +79,7 @@ jobs:
 
   report:
     name: Report build result to Codeberg
-    if: github.event_name == 'workflow_run' && startsWith(github.event.workflow_run.head_branch, 'mirror/codeberg/pr-')
+    if: github.event_name == 'workflow_run' && startsWith(github.event.workflow_run.head_branch, 'mirror/codeberg/pr-') && github.repository == 'oSoWoSo/oco'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

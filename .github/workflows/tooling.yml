@@ -45,6 +45,10 @@ concurrency:
 jobs:
   helper-tests:
     name: Run tooling tests
+    # OCO push triggers only make sense in the canonical repo; a fork's synced
+    # OCO branch must not run the helper suite on every upstream change.
+    # PR and dispatch runs stay available: PRs run in the base repo.
+    if: ${{ github.event_name != 'push' || github.repository == 'oSoWoSo/oco' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

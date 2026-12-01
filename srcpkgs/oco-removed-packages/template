@@ -13,6 +13,7 @@ replaces="
  surfer<=7.2.6_1
  tomlplusplus<=3.4.0_1
  tomlplusplus-devel<=3.4.0_1
+ noctalia-greeter<=1.7.1_2
 "
 
 if [ "$XBPS_TARGET_LIBC" = "musl" ]; then

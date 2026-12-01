@@ -708,13 +708,6 @@
       "source_template": "srcpkgs/noctalia/template",
       "source_url": "https://github.com/noctalia-dev/noctalia/archive/refs/tags/v${version}.tar.gz"
     },
-    "noctalia-greeter": {
-      "type": "git",
-      "repo": "https://github.com/noctalia-dev/noctalia-greeter.git",
-      "version_tag": "v{version}",
-      "source_template": "srcpkgs/noctalia-greeter/template",
-      "source_url": "https://github.com/noctalia-dev/noctalia-greeter/archive/refs/tags/v${version}.tar.gz"
-    },
     "nogon": {
       "type": "git",
       "repo": "https://github.com/asciimoo/nogon.git",

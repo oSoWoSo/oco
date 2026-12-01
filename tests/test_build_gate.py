@@ -58,7 +58,7 @@ class BuildGateTests(unittest.TestCase):
     def test_workflow_checks_one_shared_build_path(self):
         workflow = (ROOT / ".github/workflows/build.yml").read_text()
         status = workflow.split("  build-gate:\n", 1)[1].split("  publish-request:\n", 1)[0]
-        self.assertIn("if: always()", status)
+        self.assertIn("always()", status)
         self.assertIn("needs: [detect, sync-testing, lint, build]", status)
         self.assertIn("BUILD_RESULT: ${{ needs.build.result }}", status)
         self.assertNotIn("test-pr:", workflow)
@@ -71,6 +71,19 @@ class BuildGateTests(unittest.TestCase):
         self.assertIn("github.event_name != 'pull_request' && needs.detect.outputs.removed != ''", condition)
         self.assertNotIn("skip_autobump", condition)
         self.assertNotIn("publish_from_pr", condition)
+
+    def test_push_builds_do_not_run_in_forks(self):
+        # A fork's synced OCO (or experimental) branch must not spin up the
+        # build matrix on every upstream change: push-triggered build jobs are
+        # skipped outside the canonical repository. PR and dispatch runs (which
+        # execute in the base repo or on explicit request) stay unaffected.
+        workflow = (ROOT / ".github/workflows/build.yml").read_text()
+        for job in ("detect", "lint", "build", "build-gate"):
+            block = workflow.split(f"\n  {job}:\n", 1)[1]
+            header = block.split("    runs-on:", 1)[0]
+            self.assertIn("github.event_name != 'push' || github.repository == 'oSoWoSo/oco'", header)
+        tooling = (ROOT / ".github/workflows/tooling.yml").read_text()
+        self.assertIn("github.event_name != 'push' || github.repository == 'oSoWoSo/oco'", tooling)
 
     def test_publication_requires_verified_build_and_lint(self):
         workflow = (ROOT / ".github/workflows/build.yml").read_text()
@@ -104,7 +117,7 @@ class BuildGateTests(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/build.yml").read_text()
         gate = workflow.split("\n  build-gate:\n", 1)[1].split("\n  publish-request:\n", 1)[0]
         header = gate.split("    runs-on:", 1)[0]
-        self.assertIn("if: always()", header)
+        self.assertIn("always()", header)
         self.assertIn("name: 🏗️ build gate", header)
         self.assertNotIn("github.event_name == 'pull_request'", header)
         for name in ("Write autobump release plan", "Upload autobump release plan"):

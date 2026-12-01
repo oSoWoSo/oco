@@ -1,4 +1,6 @@
-template linguist-language=bash
+*             text=auto eol=lf
+template      linguist-language=Shell
 common/shlibs merge=union
-*.patch whitespace=-space-before-tab,-trailing-space
-*.diff whitespace=-space-before-tab,-trailing-space
+*.diff        whitespace=-space-before-tab,-trailing-space
+*.patch       whitespace=-space-before-tab,-trailing-space
+*.plist       linguist-language=XML

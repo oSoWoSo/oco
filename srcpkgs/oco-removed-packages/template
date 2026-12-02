@@ -14,6 +14,7 @@ replaces="
  tomlplusplus<=3.4.0_1
  tomlplusplus-devel<=3.4.0_1
  umbriel-git<=0.1.0.20261129_2
+ xdg-desktop-portal-umbriel-git<=0.1.0.20261127_1
  noctalia-greeter<=1.7.1_2
 "
 

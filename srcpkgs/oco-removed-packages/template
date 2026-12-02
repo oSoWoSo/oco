@@ -1,6 +1,6 @@
 # Template file for 'oco-removed-packages'
 pkgname=oco-removed-packages
-version=0.1.20261006
+version=0.1.20261102
 revision=1
 metapackage=yes
 short_desc="Uninstalls packages removed from OCO repository"

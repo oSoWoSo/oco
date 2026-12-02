@@ -103,3 +103,10 @@ libSF6NewStuffCore.so.6 sf-addons-downloader-6.31.0_1
 libSF6NewStuffWidgets.so.6 sf-addons-downloader-6.31.0_1
 libSF6Package.so.6 sf-package-6.31.0_1
 libSF6Syndication.so.6 sf-feeds-6.31.0_1
+# Ladybird
+libsimdutf.so.39 simdutf-9.5.0_1
+libavcodec-ladybird.so.63 libavcodec-ladybird-9.0.2_1
+libavutil-ladybird.so.61 libavutil-ladybird-9.0.2_1
+libswresample-ladybird.so.7 libswresample-ladybird-9.0.2_1
+libsimdjson.so.38 simdjson-5.3.0_1
+libskia.so.148 skia-ladybird-148_1

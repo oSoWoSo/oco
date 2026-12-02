@@ -41,6 +41,7 @@
 # Start of templates list
 !/srcpkgs/adw-gtk3
 !/srcpkgs/android-sdk
+!/srcpkgs/angle-ladybird
 !/srcpkgs/aquamarine
 !/srcpkgs/aquamarine-devel
 !/srcpkgs/better-sqlite3
@@ -147,10 +148,13 @@
 !/srcpkgs/dux-shell
 !/srcpkgs/easybashgui
 !/srcpkgs/edit
+!/srcpkgs/fast_float
 !/srcpkgs/faugus-launcher
 !/srcpkgs/Favnyr
 !/srcpkgs/fcitx5-lotus
 !/srcpkgs/fcitx5-lotus-settings
+!/srcpkgs/ffmpeg-ladybird
+!/srcpkgs/ffmpeg-ladybird-devel
 !/srcpkgs/floorp-bin
 !/srcpkgs/flyline
 !/srcpkgs/fnt
@@ -217,10 +221,13 @@
 !/srcpkgs/kernwatch
 !/srcpkgs/kmscon
 !/srcpkgs/kxbps
+!/srcpkgs/ladybird
 !/srcpkgs/lazymake
 !/srcpkgs/lazyrsync
 !/srcpkgs/lemonade-server
 !/srcpkgs/lgogdownloader
+!/srcpkgs/libavcodec-ladybird
+!/srcpkgs/libavutil-ladybird
 !/srcpkgs/libbtrfs
 !/srcpkgs/libbtrfs-devel
 !/srcpkgs/libbtrfsutil
@@ -229,8 +236,10 @@
 !/srcpkgs/libkrun
 !/srcpkgs/libkrun-devel
 !/srcpkgs/libkrunfw
+!/srcpkgs/libpng-ladybird
 !/srcpkgs/librewolf-bin
 !/srcpkgs/libspng
+!/srcpkgs/libswresample-ladybird
 !/srcpkgs/libtsm
 !/srcpkgs/libtsm-devel
 !/srcpkgs/linuxcommandlibrary
@@ -329,8 +338,14 @@
 !/srcpkgs/sfizz-vst3
 !/srcpkgs/shaderc
 !/srcpkgs/shattered-pixel-dungeon
+!/srcpkgs/simdjson
+!/srcpkgs/simdjson-devel
+!/srcpkgs/simdutf
+!/srcpkgs/simdutf-devel
 !/srcpkgs/simplex-chat
 !/srcpkgs/simplex-chat-desktop
+!/srcpkgs/skia-ladybird
+!/srcpkgs/skia-ladybird-devel
 !/srcpkgs/surfer-cli
 !/srcpkgs/surfer-server
 !/srcpkgs/surge-xt
@@ -372,6 +387,7 @@
 !/srcpkgs/wails
 !/srcpkgs/waterfox-bin
 !/srcpkgs/wpgtk
+!/srcpkgs/wuffs
 !/srcpkgs/xdg-desktop-portal-cosmic
 !/srcpkgs/xdg-desktop-portal-hyprland
 !/srcpkgs/xdg-desktop-portal-umbriel-git
@@ -425,3 +441,5 @@
 !/srcpkgs/xxtools-git
 !/srcpkgs/zen-browser-bin
 !/srcpkgs/zig
+!/srcpkgs/zmij
+!/srcpkgs/zstd

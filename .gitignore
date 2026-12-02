@@ -331,6 +331,8 @@
 !/srcpkgs/shattered-pixel-dungeon
 !/srcpkgs/simdjson
 !/srcpkgs/simdjson-devel
+!/srcpkgs/simdutf
+!/srcpkgs/simdutf-devel
 !/srcpkgs/simplex-chat
 !/srcpkgs/simplex-chat-desktop
 !/srcpkgs/surfer-cli

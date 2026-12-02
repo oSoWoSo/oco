@@ -329,6 +329,8 @@
 !/srcpkgs/sfizz-vst3
 !/srcpkgs/shaderc
 !/srcpkgs/shattered-pixel-dungeon
+!/srcpkgs/simdjson
+!/srcpkgs/simdjson-devel
 !/srcpkgs/simplex-chat
 !/srcpkgs/simplex-chat-desktop
 !/srcpkgs/surfer-cli

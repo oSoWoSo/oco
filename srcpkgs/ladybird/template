@@ -2,7 +2,7 @@
 pkgname=ladybird
 version=2026.48.1
 revision=4
-archs="x86_64* aarch64*"
+archs="x86_64 aarch64" # Skip other archs and musl for now
 build_style=cmake
 build_helper=rust
 configure_args="-DENABLE_INSTALL_HEADERS=OFF

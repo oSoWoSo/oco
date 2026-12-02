@@ -73,15 +73,18 @@ class BuildGateTests(unittest.TestCase):
         self.assertNotIn("publish_from_pr", condition)
 
     def test_push_builds_do_not_run_in_forks(self):
-        # A fork's synced OCO (or experimental) branch must not spin up the
-        # build matrix on every upstream change: push-triggered build jobs are
-        # skipped outside the canonical repository. PR and dispatch runs (which
-        # execute in the base repo or on explicit request) stay unaffected.
+        # A fork's OCO branch only mirrors upstream, so OCO-sync pushes there
+        # must not spin up the build matrix. Feature-branch pushes in forks
+        # keep building, as do OCO pushes in the canonical repo; PR and
+        # dispatch runs (base repo or explicit request) stay unaffected.
         workflow = (ROOT / ".github/workflows/build.yml").read_text()
+        guard = "github.event_name != 'push' || github.ref_name != 'OCO' || github.repository == 'oSoWoSo/oco'"
         for job in ("detect", "lint", "build", "build-gate"):
             block = workflow.split(f"\n  {job}:\n", 1)[1]
             header = block.split("    runs-on:", 1)[0]
-            self.assertIn("github.event_name != 'push' || github.repository == 'oSoWoSo/oco'", header)
+            self.assertIn(guard, header)
+        # tooling.yml only auto-triggers on push to OCO, so its fork guard is
+        # the plain canonical-repo check.
         tooling = (ROOT / ".github/workflows/tooling.yml").read_text()
         self.assertIn("github.event_name != 'push' || github.repository == 'oSoWoSo/oco'", tooling)
 

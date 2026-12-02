@@ -80,10 +80,11 @@ env:
 jobs:
   detect:
     name: detect
-    # Push builds exist to compile and publish the canonical packages; a fork's
-    # synced OCO (or experimental) branches must not spin up the build matrix.
-    # PR and dispatch builds stay available everywhere: PRs run in the base repo.
-    if: ${{ github.event_name != 'push' || github.repository == 'oSoWoSo/oco' }}
+    # A fork's OCO branch only tracks upstream, so OCO-sync pushes there must
+    # not spin up the build matrix; feature-branch pushes in forks keep
+    # building. OCO pushes in the canonical repo still build and publish.
+    # PR and dispatch builds are unaffected: PRs run in the base repo.
+    if: ${{ github.event_name != 'push' || github.ref_name != 'OCO' || github.repository == 'oSoWoSo/oco' }}
     permissions:
       contents: read
       pull-requests: read
@@ -146,7 +147,7 @@ jobs:
     if: >-
       ${{
         always() &&
-        (github.event_name != 'push' || github.repository == 'oSoWoSo/oco') &&
+        (github.event_name != 'push' || github.ref_name != 'OCO' || github.repository == 'oSoWoSo/oco') &&
         (github.event_name == 'pull_request' || github.event_name == 'push' ||
          github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch') &&
         needs.detect.result == 'success' &&
@@ -199,7 +200,7 @@ jobs:
     if: >-
       ${{
         always() &&
-        (github.event_name != 'push' || github.repository == 'oSoWoSo/oco') &&
+        (github.event_name != 'push' || github.ref_name != 'OCO' || github.repository == 'oSoWoSo/oco') &&
         needs.detect.result == 'success' &&
         (needs.detect.outputs.packages != '' ||
          (github.event_name != 'pull_request' && needs.detect.outputs.removed != '')) &&
@@ -328,7 +329,7 @@ jobs:
     permissions:
       contents: read
     needs: [detect, sync-testing, lint, build]
-    if: ${{ always() && (github.event_name != 'push' || github.repository == 'oSoWoSo/oco') }}
+    if: ${{ always() && (github.event_name != 'push' || github.ref_name != 'OCO' || github.repository == 'oSoWoSo/oco') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

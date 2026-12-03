@@ -221,6 +221,7 @@
 !/srcpkgs/kernwatch
 !/srcpkgs/kmscon
 !/srcpkgs/kxbps
+!/srcpkgs/ladybird
 !/srcpkgs/lazymake
 !/srcpkgs/lazyrsync
 !/srcpkgs/lemonade-server

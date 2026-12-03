@@ -67,9 +67,15 @@ pre_configure() {
 
 do_check() {
 	# AT-SPI/Orca integration needs a live desktop and accessibility bus.
+	# On Linux/aarch64 two session-history tests are racy: TestViewSource's
+	# view_source_of_source_page trips "VERIFY(active_document()->is_initial_about_blank())"
+	# in Libraries/LibWeb/HTML/LocalNavigable.cpp:4269 and then hangs until LibTest's alarm
+	# kills the suite, and test-webdriver-session-history hits its own 120s timeout. Retry
+	# rather than disable: a race passes on the second attempt, a real failure still fails.
 	LADYBIRD_SOURCE_DIR="$wrksrc" QT_QPA_PLATFORM=offscreen \
 		ctest --test-dir "${cmake_builddir:-build}" \
 		--output-on-failure -j "$XBPS_MAKEJOBS" \
+		--repeat until-pass:2 \
 		-E '^LibWebAccessibilityBridgeLayer[12]$'
 }
 

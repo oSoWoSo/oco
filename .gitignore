@@ -41,6 +41,7 @@
 # Start of templates list
 !/srcpkgs/adw-gtk3
 !/srcpkgs/android-sdk
+!/srcpkgs/angle-ladybird
 !/srcpkgs/aquamarine
 !/srcpkgs/aquamarine-devel
 !/srcpkgs/better-sqlite3

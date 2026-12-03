@@ -231,6 +231,7 @@
 !/srcpkgs/libkrun
 !/srcpkgs/libkrun-devel
 !/srcpkgs/libkrunfw
+!/srcpkgs/libpng-ladybird
 !/srcpkgs/librewolf-bin
 !/srcpkgs/libspng
 !/srcpkgs/libtsm

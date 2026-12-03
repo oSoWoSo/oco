@@ -221,6 +221,7 @@
 !/srcpkgs/kernwatch
 !/srcpkgs/kmscon
 !/srcpkgs/kxbps
+!/srcpkgs/ladybird
 !/srcpkgs/lazymake
 !/srcpkgs/lazyrsync
 !/srcpkgs/lemonade-server
@@ -235,7 +236,6 @@
 !/srcpkgs/libkrun
 !/srcpkgs/libkrun-devel
 !/srcpkgs/libkrunfw
-!/srcpkgs/libpng-ladybird
 !/srcpkgs/librewolf-bin
 !/srcpkgs/libspng
 !/srcpkgs/libswresample-ladybird

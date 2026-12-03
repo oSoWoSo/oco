@@ -153,6 +153,8 @@
 !/srcpkgs/Favnyr
 !/srcpkgs/fcitx5-lotus
 !/srcpkgs/fcitx5-lotus-settings
+!/srcpkgs/ffmpeg-ladybird
+!/srcpkgs/ffmpeg-ladybird-devel
 !/srcpkgs/floorp-bin
 !/srcpkgs/flyline
 !/srcpkgs/fnt
@@ -223,6 +225,8 @@
 !/srcpkgs/lazyrsync
 !/srcpkgs/lemonade-server
 !/srcpkgs/lgogdownloader
+!/srcpkgs/libavcodec-ladybird
+!/srcpkgs/libavutil-ladybird
 !/srcpkgs/libbtrfs
 !/srcpkgs/libbtrfs-devel
 !/srcpkgs/libbtrfsutil
@@ -234,6 +238,7 @@
 !/srcpkgs/libpng-ladybird
 !/srcpkgs/librewolf-bin
 !/srcpkgs/libspng
+!/srcpkgs/libswresample-ladybird
 !/srcpkgs/libtsm
 !/srcpkgs/libtsm-devel
 !/srcpkgs/linuxcommandlibrary

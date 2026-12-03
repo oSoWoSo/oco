@@ -1,6 +1,6 @@
 # Template file for 'surfer-server'
 pkgname=surfer-server
-version=7.5.0
+version=7.5.1
 revision=1
 hostmakedepends="nodejs"
 depends="nodejs better-sqlite3"
@@ -10,7 +10,7 @@ maintainer="zenobit <zen@osoweso.org>"
 license="AGPL-3.0-only"
 homepage="https://github.com/cloudron-io/surfer"
 distfiles="https://github.com/cloudron-io/surfer/archive/refs/tags/v${version}.tar.gz"
-checksum=c16fd2833a6efcdd3987ef353c9e67c06ed6a7f1662963b1adb9ab938b53bf60
+checksum=647109d34f7ee7641d41ba8af64120a88600a4027aaabb738f02f29e1ff019de
 nocross="depends on better-sqlite3, which cannot be cross built"
 system_accounts="_surfer"
 system_groups="_surfer"

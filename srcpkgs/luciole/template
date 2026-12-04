@@ -1,10 +1,8 @@
-# Template file for 'luciole-git'
-pkgname=luciole-git
-version=0.1.0.20261201
+# Template file for 'luciole'
+pkgname=luciole
+version=1.0.0
 revision=1
-_commit=6bf677c48406b68ab51d5cb63834072e4beaf9d3
 build_style=meson
-configure_args="-Dbuild_revision=${_commit}"
 make_check_args="--exclude=operation-activity --exclude=thumbnail --exclude=archive-service --print-errorlogs"
 hostmakedepends="pkgconf wayland-devel"
 makedepends="acl-devel cairo-devel fontconfig-devel freetype-devel
@@ -14,13 +12,13 @@ makedepends="acl-devel cairo-devel fontconfig-devel freetype-devel
  tomlplusplus-devel wayland-devel wayland-protocols"
 depends="gsettings-desktop-schemas hicolor-icon-theme"
 checkdepends="7zip dbus ffmpeg ffmpegthumbnailer libwebp-devel poppler
- python3"
+ python3 dejavu-fonts-ttf"
 short_desc="Native Wayland file manager using Noctalia rendering and controls"
 maintainer="Coolllyn <leanhduc673@gmail.com>"
 license="MIT"
 homepage="https://github.com/noctalia-dev/luciole"
-distfiles="https://github.com/noctalia-dev/luciole/archive/${_commit}.tar.gz"
-checksum=d4e35680a8549d5d191f43b5b96e4812d1feaebf4ff125cc45397f8a28e46d86
+distfiles="https://github.com/noctalia-dev/luciole/archive/v${version}.tar.gz"
+checksum=024324a26a445ee009e6363c702c669dc2ea383b2148cf37000b3277ebf8a61f
 
 # chroot HOME=/tmp collides with hardcoded /tmp paths in upstream tests
 make_check_pre="env HOME=/tmp/luciole-check-home"

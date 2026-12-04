@@ -1,6 +1,6 @@
 # Template file for 'proxelar'
 pkgname=proxelar
-version=0.8.0
+version=0.9.0
 revision=1
 build_style=cargo
 build_helper=rust
@@ -12,7 +12,7 @@ maintainer="zenobit <zen@osowoso.org>"
 license="MIT"
 homepage="https://github.com/emanuele-em/proxelar"
 distfiles="https://github.com/emanuele-em/proxelar/archive/refs/tags/v${version}.tar.gz"
-checksum=d3ef73e58b51390d451cff33145af25d579a685d29900c3e77c4a0e4584f16e3
+checksum=7d4679ac9f23f5a12d2e9b63f224e97fdb4e2d11b844a7949ff1c6d757dd40d0
 
 post_install() {
 	vlicense LICENSE-MIT

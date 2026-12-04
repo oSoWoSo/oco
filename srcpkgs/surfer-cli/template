@@ -1,6 +1,6 @@
 # Template file for 'surfer-cli'
 pkgname=surfer-cli
-version=7.5.1
+version=7.5.2
 revision=1
 hostmakedepends="nodejs python3"
 depends="nodejs"
@@ -9,7 +9,7 @@ maintainer="zenobit <zen@osoweso.org>"
 license="AGPL-3.0-only"
 homepage="https://github.com/cloudron-io/surfer"
 distfiles="https://github.com/cloudron-io/surfer/archive/refs/tags/v${version}.tar.gz"
-checksum=647109d34f7ee7641d41ba8af64120a88600a4027aaabb738f02f29e1ff019de
+checksum=b9cbc01f77a2130c76f1ebd05388f3a32135a553cf4b2db4553aebf27c20a937
 
 export npm_config_audit=false
 export npm_config_fund=false

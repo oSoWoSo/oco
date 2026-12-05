@@ -14,7 +14,7 @@ _angle_commit=d9fc4a372074b1079c193c422fc4a180e79b6636
 _zlib_commit=4028ebf8710ee39d2286cb0f847f9b95c59f84d8
 _webkit_commit=0742522b24152262b04913242cb0b3c48de92ba0
 _chromium_commit=aa04f175415addb04bb78936b0d8b973fbd8ea61
-_ladybird_version=2026.48.1
+_ladybird_version=2026.49.0
 _webkit_angle="https://raw.githubusercontent.com/WebKit/WebKit/${_webkit_commit}/Source/ThirdParty/ANGLE"
 distfiles="https://github.com/google/angle/archive/${_angle_commit}.tar.gz
  https://github.com/LadybirdBrowser/ladybird/archive/refs/tags/${_ladybird_version}.tar.gz>ladybird-${_ladybird_version}.tar.gz
@@ -24,7 +24,7 @@ distfiles="https://github.com/google/angle/archive/${_angle_commit}.tar.gz
  ${_webkit_angle}/gni-to-cmake.py
  ${_webkit_angle}/include/CMakeLists.txt>angle-include.cmake"
 checksum="f79fafb41e372942f167aa7fd5c2b121bb8dfd89fd2f64b70114b40745f1cd0e
- 62c25780d757c63f7d91feb5459f6c5c07b7536816f05c628695fd4e11093505
+ 5f9c9411d5f7b76a3aa467afc816898909c84875d642ebb0d6c77a3036a91b15
  a5c162b225693563ea2f63bffef49f13a1093339622597a43006c5e0c0a0a690
  fb54bceacf43f063a6848a307e8776feb8536db1ec7e934dc6009c444dc7a6c4
  363eddfec00830d4826f38173bd40a17eeada40a947a8d93b935371a1ae5a6d1

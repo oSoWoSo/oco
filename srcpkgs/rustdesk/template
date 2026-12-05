@@ -1,6 +1,6 @@
 # Template file for 'rustdesk'
 pkgname=rustdesk
-version=1.5.3
+version=1.5.4
 revision=1
 archs="x86_64 aarch64"
 create_wrksrc=yes
@@ -33,7 +33,7 @@ distfiles="https://github.com/rustdesk/rustdesk/archive/refs/tags/${version}.tar
  https://raw.githubusercontent.com/c-smile/sciter-sdk/${_sciter_commit}/bin.lnx/x64/libsciter-gtk.so>libsciter-gtk-x86_64.so
  https://raw.githubusercontent.com/c-smile/sciter-sdk/${_sciter_commit}/bin.lnx/arm64/libsciter-gtk.so>libsciter-gtk-aarch64.so
  https://raw.githubusercontent.com/c-smile/sciter-sdk/${_sciter_commit}/license.htm>sciter-EULA.htm"
-checksum="97c63636a1110cb997354df1bf95ca6362abc8fd9875f633ef6d3056cf0cc0ac
+checksum="99add499717b78f87487df6fcd152a4b0a4d66129caff5a0cc7a80ad271d414c
  25dde1ec04632a88b91218d362d45e4bbc89c1bfb1fe235b0534d66e249fe2f5
  a1682fbf55e004f1862d6ace31b5220121d20906bdbf308d0a9237b451e4db86
  6ea18f6efb4e33cfc0e9a7036c524619fe24ccaa3fe12fdb59c1ff5efc55c925

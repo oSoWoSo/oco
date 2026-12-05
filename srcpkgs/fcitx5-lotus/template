@@ -1,6 +1,6 @@
 # Template file for 'fcitx5-lotus'
 pkgname=fcitx5-lotus
-version=7.0.3
+version=7.1.0
 revision=1
 build_style=cmake
 configure_args="-DLOTUS_UINPUT_PROXY_USER=_uinput_proxy -DINSTALL_RUNIT=ON
@@ -16,7 +16,7 @@ license="GPL-3.0-or-later AND MIT"
 homepage="https://github.com/LotusInputMethod/fcitx5-lotus"
 changelog="https://github.com/LotusInputMethod/fcitx5-lotus/releases"
 distfiles="https://github.com/LotusInputMethod/fcitx5-lotus/archive/refs/tags/v${version}.tar.gz>fcitx5-lotus-${version}.tar.gz"
-checksum=b12dcbd5a05368e6b60b38802d03334f88534450da2f0f770eda53da48a4e812
+checksum=27c14b572019f611030095576bf0b5baa561ba52d227fc7564d268e161c06961
 system_accounts="_uinput_proxy"
 _uinput_proxy_groups="input"
 

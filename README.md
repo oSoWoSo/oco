@@ -158,6 +158,20 @@ images. The local `bump.sh` helper is not run directly by CI.
 After adding template, run `./ocoman -u` to regenerate templates list and table  
 One commit per template, mesage: `<pkgname> <version>`
 
+To remove a template, run `./ocoman -r <pkg>` (or `./ocoman remove <pkg>`, add  
+`-f` to override the reverse-dependency guard). It deletes the template and its  
+alias symlinks, scrubs the metadata that package owned (`shlibs_append`,  
+`shlibs_remove`, `config/feed.opml`, autobump/ignore lists, nvchecker section),  
+adds the binaries to `oco-removed-packages` so xbps uninstalls them, and commits  
+`remove <pkg> <version>`. CI purges the published binaries once that commit is  
+pushed.  
+
+It also repairs a removal done by hand: with the template already gone it takes  
+the version from git (or the published index), drops whatever metadata still  
+names the package, and verifies the end state — nothing is committed when the  
+tree is already clean. Run bare `./ocoman remove` (no argument) to list every  
+metadata entry left behind by past removals without changing anything.
+
 Create PR to Codeberg or GitHub
 
 ## Void official documentation

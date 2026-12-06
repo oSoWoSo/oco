@@ -354,8 +354,8 @@ strip_orphans() {
 usage() {
 	prog=${0##*/}
 	cat <<-EOF
-	Usage: $prog -h | -u | -w | -m | -p | -s | -a | -c | -i | -o | -l | -t | -F
-	       $prog {update|build|main|upload|serve|archs|check-upstream|init|add-oco|shlibs|test|autobump|feeds|help}
+	Usage: $prog -h | -u | -w | -m | -p | -s | -a | -c | -i | -o | -l | -t | -F | -r <pkg>
+	       $prog {update|build|main|upload|serve|archs|check-upstream|init|add-oco|shlibs|test|autobump|feeds|remove|help}
 
 	Manage the OCO repository.
 
@@ -376,6 +376,7 @@ usage() {
 	  -s, --serve          Serve website locally on port 8000
 	  -p, --upload         Upload built packages to the Surfer repository (CLI)
 	  -t, --test <pkg...>  Without <pkg> gum menu to choose, then trigger GitHub CI build
+	  -r, --remove <pkg...> Remove template(s); bare "remove" lists leftovers
 	  autobump <pkg> [--force]
 	                      Autobump a package via the 📦 bumper workflow_dispatch
 	                      (--force ignores config/autobump-blacklist)
@@ -1730,6 +1731,743 @@ do_shlibs() {
 	[ -f "$SHLIBS_APPEND" ] && _shlibs_append "$SHLIBS_FILE" "$SHLIBS_APPEND"
 }
 
+# --- Remove a template ---
+
+# Names of symlinks in srcpkgs/ that point at the template directory $1.
+_alias_names() {
+	_an_pkg=$1
+	for _an_link in "${SCRIPT_DIR}/${SRCPKGS}"/*; do
+		[ -L "$_an_link" ] || continue
+		_an_base=$(readlink "$_an_link")
+		_an_base=${_an_base##*/}
+		[ "$_an_base" = "$_an_pkg" ] && printf '%s\n' "${_an_link##*/}"
+	done
+	return 0
+}
+
+# Binary names a template publishes: pkgname, literal `subpackages=` words and
+# every srcpkgs alias symlink. Shell expansions in subpackages= (vopt_if, ${...})
+# cannot be resolved statically: only hyphenated package-looking words inside
+# them are kept, so option names like `settings` never become package names.
+# Usage: _template_binaries <pkg> [template-file]
+_template_binaries() {
+	_tb_pkg=$1
+	_tb_file=${2:-${SCRIPT_DIR}/${SRCPKGS}/${_tb_pkg}/template}
+	printf '%s\n' "$_tb_pkg"
+	if [ -f "$_tb_file" ]; then
+		_tb_line=$(grep -m1 '^subpackages=' "$_tb_file" 2>/dev/null || true)
+		_tb_line=${_tb_line#subpackages=}
+		_tb_line=$(printf '%s\n' "$_tb_line" | tr -d '"'"'")
+		_tb_dynamic=0
+		case "$_tb_line" in *'$'*|*'('*) _tb_dynamic=1 ;; esac
+		for _tb_word in $_tb_line; do
+			case "$_tb_word" in
+				*'$'*|*'('*|*')'*) continue ;;
+			esac
+			# In a dynamic expansion the bare words are option names.
+			if [ "$_tb_dynamic" = 1 ]; then
+				case "$_tb_word" in *-*) ;; *) continue ;; esac
+			fi
+			printf '%s\n' "$_tb_word"
+		done
+	fi
+	_alias_names "$_tb_pkg"
+}
+
+# Does <file> mention <name> as a whole package token? A plain -w match treats
+# the '-' in `menu-start.css` as a boundary and reports false dependents, so
+# name characters ([A-Za-z0-9._+-]) are excluded before the match. A trailing
+# '-' IS accepted: `foo-devel` is a binary of `foo`, so it is a real dependent.
+# `replaces=`/`reverts=` values are skipped: a renamed or retired package is
+# named there on purpose, it is not a dependency.
+# Usage: _mentions <file> <name>
+_mentions() {
+	awk -v name="$2" '
+		function mentions(line,   n, i, p, s, before, after) {
+			n = length(name)
+			if (n == 0) return 0
+			i = 1
+			while ((p = index(substr(line, i), name)) > 0) {
+				s = i + p - 1
+				before = (s > 1) ? substr(line, s - 1, 1) : ""
+				after = substr(line, s + n, 1)
+				if (before !~ /[A-Za-z0-9._+-]/ && after !~ /[A-Za-z0-9._+]/) return 1
+				i = s + 1
+			}
+			return 0
+		}
+		{
+			if (skip) {
+				# Inside a multi-line replaces= / reverts= value.
+				if ($0 ~ /"/) skip = 0
+				next
+			}
+			if ($0 ~ /^[[:space:]]*(replaces|reverts)\+?=/) {
+				if (gsub(/"/, "\"") % 2 == 1) skip = 1
+				next
+			}
+			if (mentions($0)) {
+				found = 1
+				exit
+			}
+		}
+		END { exit(found ? 0 : 1) }
+	' "$1"
+}
+
+# Templates other than $_rd_pkg (and its aliases) that mention it, plus
+# symlinked files inside other templates that resolve into its directory.
+# Usage: _reverse_dep_hits <pkg>
+_reverse_dep_hits() {
+	_rd_pkg=$1
+	_rd_src="${SCRIPT_DIR}/${SRCPKGS}"
+	_rd_found=''
+	for _rd_tpl in "$_rd_src"/*/template; do
+		[ -f "$_rd_tpl" ] || continue
+		_rd_dir=${_rd_tpl%/template}
+		_rd_name=${_rd_dir##*/}
+		[ "$_rd_name" = "$_rd_pkg" ] && continue
+		[ -L "${_rd_src}/${_rd_name}" ] && continue
+		# oco-removed-packages lists every package ever removed in replaces=;
+		# that is removal bookkeeping, not a dependency on the package.
+		[ "$_rd_name" = 'oco-removed-packages' ] && continue
+		if _mentions "$_rd_tpl" "$_rd_pkg"; then
+			_rd_found="${_rd_found} ${_rd_name}"
+		fi
+	done
+	while IFS= read -r _rd_link; do
+		[ -n "$_rd_link" ] || continue
+		_rd_owner=${_rd_link#"$_rd_src"/}
+		_rd_owner=${_rd_owner%%/*}
+		_rd_found="${_rd_found} ${_rd_owner}"
+	done <<EOF
+$(find "$_rd_src" -mindepth 2 -type l -lname "*${_rd_pkg}/*" 2>/dev/null || true)
+EOF
+	printf '%s\n' "$_rd_found"
+}
+
+# Drop lines whose second field (the providing package) is one of the binaries.
+# Usage: _shlibs_drop <file> <name>...
+_shlibs_drop() {
+	_sd_file=$1
+	shift
+	[ -f "$_sd_file" ] || return 0
+	_sd_names="$*"
+	_sd_tmp=$(mktemp)
+	if ! awk -v names="$_sd_names" '
+		{
+			if (NF < 2) { print; next }
+			n = split(names, want, " ")
+			for (i = 1; i <= n; i++) {
+				pre = want[i] "-"
+				if (index($2, pre) == 1 && substr($2, length(pre) + 1, 1) ~ /[0-9]/) next
+			}
+			print
+		}
+	' "$_sd_file" > "$_sd_tmp"; then
+		rm -f "$_sd_tmp"
+		return 0
+	fi
+	if cmp -s "$_sd_file" "$_sd_tmp"; then
+		rm -f "$_sd_tmp"
+		return 0
+	fi
+	mv "$_sd_tmp" "$_sd_file"
+	echo "  $   scrubbed ${_sd_file#"$SCRIPT_DIR"/}"
+}
+
+# Drop lines equal to one of the names (blacklists, ignore lists).
+# Usage: _lines_drop <file> <name>...
+_lines_drop() {
+	_ld_file=$1
+	shift
+	[ -f "$_ld_file" ] || return 0
+	_ld_names="$*"
+	_ld_tmp=$(mktemp)
+	if ! awk -v names="$_ld_names" '
+		{
+			n = split(names, want, " ")
+			for (i = 1; i <= n; i++) if ($0 == want[i]) next
+			print
+		}
+	' "$_ld_file" > "$_ld_tmp"; then
+		rm -f "$_ld_tmp"
+		return 0
+	fi
+	if cmp -s "$_ld_file" "$_ld_tmp"; then
+		rm -f "$_ld_tmp"
+		return 0
+	fi
+	mv "$_ld_tmp" "$_ld_file"
+	echo "  $   scrubbed ${_ld_file#"$SCRIPT_DIR"/}"
+}
+
+# Drop rows of a TSV whose <field> column is one of the names.
+# Usage: _tsv_drop <file> <field> <name>...
+_tsv_drop() {
+	_td_file=$1
+	_td_field=$2
+	shift 2
+	[ -f "$_td_file" ] || return 0
+	_td_names="$*"
+	_td_tmp=$(mktemp)
+	if ! awk -F '\t' -v f="$_td_field" -v names="$_td_names" '
+		{
+			n = split(names, want, " ")
+			for (i = 1; i <= n; i++) if ($f == want[i]) next
+			print
+		}
+	' "$_td_file" > "$_td_tmp"; then
+		rm -f "$_td_tmp"
+		return 0
+	fi
+	if cmp -s "$_td_file" "$_td_tmp"; then
+		rm -f "$_td_tmp"
+		return 0
+	fi
+	mv "$_td_tmp" "$_td_file"
+	echo "  $   scrubbed ${_td_file#"$SCRIPT_DIR"/}"
+}
+
+# Drop the feed.opml outline whose title is one of the names.
+# Usage: _feed_drop <file> <name>...
+_feed_drop() {
+	_fd_file=$1
+	shift
+	[ -f "$_fd_file" ] || return 0
+	_fd_names=''
+	for _fd_n in "$@"; do
+		_fd_names="${_fd_names}${_fd_names:+ }title=\"${_fd_n}\" text=\"${_fd_n}\""
+	done
+	_fd_tmp=$(mktemp)
+	if ! awk -v names="$_fd_names" '
+		{
+			n = split(names, want, " ")
+			for (i = 1; i <= n; i++) if (index($0, want[i]) > 0) next
+			print
+		}
+	' "$_fd_file" > "$_fd_tmp"; then
+		rm -f "$_fd_tmp"
+		return 0
+	fi
+	if cmp -s "$_fd_file" "$_fd_tmp"; then
+		rm -f "$_fd_tmp"
+		return 0
+	fi
+	mv "$_fd_tmp" "$_fd_file"
+	echo "  $   scrubbed ${_fd_file#"$SCRIPT_DIR"/}"
+}
+
+# Drop the [<name>] section (quoted or not) from a TOML file.
+# Usage: _toml_drop_section <file> <name>...
+_toml_drop_section() {
+	_ts_file=$1
+	shift
+	[ -f "$_ts_file" ] || return 0
+	_ts_names="$*"
+	_ts_tmp=$(mktemp)
+	if ! awk -v names="$_ts_names" '
+		function is_wanted(line,   n, want, i) {
+			n = split(names, want, " ")
+			for (i = 1; i <= n; i++)
+				if (line == "[" want[i] "]" || line == "[\"" want[i] "\"]") return 1
+			return 0
+		}
+		/^\[/ { skip = is_wanted($0) }
+		skip { next }
+		{ print }
+	' "$_ts_file" > "$_ts_tmp"; then
+		rm -f "$_ts_tmp"
+		return 0
+	fi
+	if cmp -s "$_ts_file" "$_ts_tmp"; then
+		rm -f "$_ts_tmp"
+		return 0
+	fi
+	mv "$_ts_tmp" "$_ts_file"
+	echo "  $   scrubbed ${_ts_file#"$SCRIPT_DIR"/}"
+}
+
+# Replace the first `field=value` line of a template.
+# Usage: _set_template_field <file> <field> <value>
+_set_template_field() {
+	_sf_tmp=$(mktemp)
+	if awk -v f="$2" -v v="$3" '
+		!done && index($0, f "=") == 1 { print f "=" v; done = 1; next }
+		{ print }
+	' "$1" > "$_sf_tmp"; then
+		mv "$_sf_tmp" "$1"
+	else
+		rm -f "$_sf_tmp"
+	fi
+}
+
+# Append `<name><=version_revision` entries to replaces= so xbps uninstalls
+# packages that already exist on users' systems.
+# Usage: _replaces_add <template> <version_revision> <name>...
+_replaces_add() {
+	_ra_file=$1
+	_ra_ver=$2
+	shift 2
+	_ra_entries=$(mktemp)
+	for _ra_n in "$@"; do
+		grep -qF -- " ${_ra_n}<=" "$_ra_file" 2>/dev/null && continue
+		printf ' %s<=%s\n' "$_ra_n" "$_ra_ver" >> "$_ra_entries"
+	done
+	[ -s "$_ra_entries" ] || { rm -f "$_ra_entries"; return 1; }
+	if grep -q '^replaces="' "$_ra_file"; then
+		_ra_tmp=$(mktemp)
+		awk -v addf="$_ra_entries" '
+			!done && /^replaces="/ { inside = 1; print; next }
+			inside && $0 ~ /^[[:space:]]*"$/ {
+				while ((getline ln < addf) > 0) print ln
+				close(addf)
+				inside = 0; done = 1; print; next
+			}
+			{ print }
+		' "$_ra_file" > "$_ra_tmp" && mv "$_ra_tmp" "$_ra_file"
+	fi
+	# Whatever the block insertion could not place (single-line replaces=, no
+	# closing quote line, no replaces= at all) goes in as a shell append, which
+	# xbps-src applies on top of the assignment above.
+	_ra_left=$(mktemp)
+	while read -r _ra_line; do
+		_ra_n=${_ra_line# }
+		_ra_n=${_ra_n%%<=*}
+		grep -qF -- " ${_ra_n}<=" "$_ra_file" || printf '%s\n' "$_ra_line" >> "$_ra_left"
+	done < "$_ra_entries"
+	if [ -s "$_ra_left" ]; then
+		{
+			echo 'replaces+="'
+			cat "$_ra_left"
+			echo '"'
+		} >> "$_ra_file"
+	fi
+	echo "  $   replaces+= $(awk '{printf "%s ", $1}' "$_ra_entries")"
+	rm -f "$_ra_entries" "$_ra_left"
+}
+
+# Print a template's text: the working-tree copy, else the newest git blob.
+# Returns 1 when no template exists anywhere -- a package already removed from
+# the tree that is being repaired.
+# Usage: _template_text <pkg>
+_template_text() {
+	_tt_dir="${SCRIPT_DIR}/${SRCPKGS}/$1"
+	if [ -f "${_tt_dir}/template" ]; then
+		cat "${_tt_dir}/template"
+		return 0
+	fi
+	git -C "$SCRIPT_DIR" rev-parse --git-dir >/dev/null 2>&1 || return 1
+	if git -C "$SCRIPT_DIR" cat-file -e "HEAD:${SRCPKGS}/$1/template" 2>/dev/null; then
+		git -C "$SCRIPT_DIR" show "HEAD:${SRCPKGS}/$1/template"
+		return 0
+	fi
+	_tt_sha=$(git -C "$SCRIPT_DIR" log -1 --format=%H --diff-filter=AMR -- \
+		"${SRCPKGS}/$1/template" 2>/dev/null || true)
+	[ -n "$_tt_sha" ] || return 1
+	git -C "$SCRIPT_DIR" show "${_tt_sha}:${SRCPKGS}/$1/template" 2>/dev/null
+}
+
+# Best effort: what the published index still carries for a template that is no
+# longer in the tree. Prints "<binary>\t<version_revision>" per row (sourcepkg
+# == the template, or the package itself). Silent and non-fatal on any failure:
+# the answer only improves the replaces pin and the cleanup of subpackages.
+# Usage: _index_lookup <pkg>
+_index_lookup() {
+	command -v python3 >/dev/null 2>&1 || return 1
+	command -v curl >/dev/null 2>&1 || return 1
+	_il_arch=${ARCH:-x86_64}
+	_il_rel=$(surf_api_path "/${_il_arch}") || return 1
+	_il_tmp=$(mktemp) || return 1
+	if ! curl -fsS --connect-timeout 5 --max-time 40 -o "$_il_tmp" \
+			"${SURFER_URL}${_il_rel}/${_il_arch}-repodata" 2>/dev/null; then
+		rm -f "$_il_tmp"
+		return 1
+	fi
+	python3 "${SCRIPT_DIR}/tools/repository/repodata-dump.py" "$_il_tmp" 2>/dev/null |
+		awk -F '\t' -v p="$1" '
+			NR == 1 { next }
+			$6 == p || $1 == p { print $1 "\t" substr($2, length($1) + 2) }
+		' | sort -u
+	rm -f "$_il_tmp"
+}
+
+# Append a repo-relative path to $_ro_paths when git knows it or it exists on
+# disk, so `git commit -- <paths>` never gets a pathspec git rejects.
+# Usage: _commit_track <path>
+_commit_track() {
+	case " ${_ro_paths:-} " in
+		*" $1 "*) return 0 ;;
+	esac
+	if [ -n "$(git -C "$SCRIPT_DIR" ls-files -- "$1" 2>/dev/null)" ]; then
+		_ro_paths="${_ro_paths} $1"
+	elif [ -e "${SCRIPT_DIR}/$1" ] && ! git -C "$SCRIPT_DIR" check-ignore -q -- "$1" 2>/dev/null; then
+		_ro_paths="${_ro_paths} $1"
+	fi
+	return 0
+}
+
+# Verify the end state of a removal: no alias symlink, no .gitignore line, no
+# metadata entry for any binary, and a replaces pin for each binary. Prints each
+# leftover and returns 1 if anything is still there.
+# Usage: _verify_clean <pkg> <version_revision-or-empty> <binary>...
+# shellcheck disable=SC2086 # the binary list is space separated on purpose
+_verify_clean() {
+	_vc_pkg=$1
+	_vc_verrev=$2
+	shift 2
+	_vc_bad=0
+	_vc_tmpd=$(mktemp -d)
+	# Re-run the scrub on a copy: identical logic, no second implementation.
+	for _vc_f in "$SHLIBS_APPEND" "$SHLIBS_REMOVE" "$FEED_OPML" \
+			"${SCRIPT_DIR}/config/autobump-blacklist" "${SCRIPT_DIR}/config/ignore-pkgs" \
+			"${SCRIPT_DIR}/config/autobump-packs.tsv" "${SCRIPT_DIR}/config/autobump-dependencies.tsv" \
+			"$NVCONF"; do
+		[ -f "$_vc_f" ] || continue
+		cp "$_vc_f" "${_vc_tmpd}/probe" || continue
+		case "${_vc_f##*/}" in
+			shlibs_append|shlibs_remove) _shlibs_drop "${_vc_tmpd}/probe" "$@" >/dev/null ;;
+			feed.opml) _feed_drop "${_vc_tmpd}/probe" "$@" >/dev/null ;;
+			autobump-blacklist|ignore-pkgs) _lines_drop "${_vc_tmpd}/probe" "$@" >/dev/null ;;
+			autobump-packs.tsv) _tsv_drop "${_vc_tmpd}/probe" 2 "$@" >/dev/null ;;
+			autobump-dependencies.tsv) _tsv_drop "${_vc_tmpd}/probe" 1 "$@" >/dev/null ;;
+			nvchecker.toml) _toml_drop_section "${_vc_tmpd}/probe" "$@" >/dev/null ;;
+		esac
+		if ! cmp -s "$_vc_f" "${_vc_tmpd}/probe"; then
+			echo "    leftover in ${_vc_f#"$SCRIPT_DIR"/}"
+			_vc_bad=1
+		fi
+	done
+	_ro_removed="${SCRIPT_DIR}/${SRCPKGS}/oco-removed-packages/template"
+	for _vc_b in "$@"; do
+		if [ -L "${SCRIPT_DIR}/${SRCPKGS}/${_vc_b}" ]; then
+			echo "    leftover alias ${SRCPKGS}/${_vc_b}"
+			_vc_bad=1
+		fi
+		if grep -qx -- "!/srcpkgs/${_vc_b}" "${SCRIPT_DIR}/.gitignore" 2>/dev/null; then
+			echo "    leftover .gitignore entry for ${_vc_b}"
+			_vc_bad=1
+		fi
+		if [ -n "$_vc_verrev" ] && [ -f "$_ro_removed" ] &&
+				! grep -qF -- " ${_vc_b}<=" "$_ro_removed"; then
+			echo "    missing replaces pin for ${_vc_b}"
+			_vc_bad=1
+		fi
+	done
+	rm -rf "$_vc_tmpd"
+	return "$_vc_bad"
+}
+
+# Remove one template -- or repair a removal done by hand. Never assumes the
+# template is still there: it resolves name/version/binaries from the working
+# tree, then git, then the published index, and always ends by verifying that
+# nothing of the package is left in the templates or the metadata.
+# Usage: _remove_one <pkg> <force>
+# shellcheck disable=SC2086 # $_ro_bins / $_ro_paths are space-separated lists
+_remove_one() {
+	_ro_pkg=$1
+	_ro_force=$2
+	_ro_src="${SCRIPT_DIR}/${SRCPKGS}"
+	_ro_dir="${_ro_src}/${_ro_pkg}"
+	_ro_rc=0
+
+	if [ "$_ro_pkg" = 'oco-removed-packages' ]; then
+		_re "refusing to remove ${_ro_pkg} (it records every removal)"
+	fi
+
+	# --- what is still there? --------------------------------------------
+	_ro_state=present
+	if [ -L "$_ro_dir" ]; then
+		if [ -e "$_ro_dir" ]; then
+			_re "${_ro_pkg} is an alias for $(readlink "$_ro_dir"); remove that package instead"
+		fi
+		echo "  $   removing dangling alias ${_ro_pkg} -> $(readlink "$_ro_dir")"
+		rm -f "$_ro_dir"
+		_ro_state=repair
+	elif [ -d "$_ro_dir" ]; then
+		[ -f "${_ro_dir}/template" ] || _re "template not found: ${_ro_dir}/template"
+	else
+		_ro_state=repair
+	fi
+
+	_ro_tpl=$(mktemp)
+	if [ "$_ro_state" = present ]; then
+		cat "${_ro_dir}/template" > "$_ro_tpl" || _re "cannot read ${_ro_dir}/template"
+	elif _ro_text=$(_template_text "$_ro_pkg"); then
+		printf '%s\n' "$_ro_text" > "$_ro_tpl"
+	fi
+	_ro_ver=$(sed -n 's/^version=//p' "$_ro_tpl" | head -n1 | tr -d "\"'")
+	_ro_rev=$(sed -n 's/^revision=//p' "$_ro_tpl" | head -n1 | tr -d "\"'")
+	[ -n "$_ro_rev" ] || _ro_rev=1
+	if [ "$_ro_state" = present ] && [ -z "$_ro_ver" ]; then
+		rm -f "$_ro_tpl"
+		_re "cannot read version= from ${_ro_dir}/template"
+	fi
+
+	_ro_bins=$(_template_binaries "$_ro_pkg" "$_ro_tpl" | awk 'NF && !seen[$0]++' | tr '\n' ' ')
+	_ro_bins=${_ro_bins% }
+	_ro_aliases=$(_alias_names "$_ro_pkg" | tr '\n' ' ')
+	_ro_aliases=${_ro_aliases% }
+
+	# A package whose template is gone: ask the published index which binaries it
+	# still ships (subpackages= with shell expansions cannot be resolved from the
+	# template) and, when git cannot say, which version was last built.
+	_ro_ask_index=0
+	if [ "$_ro_state" = repair ]; then
+		_ro_ask_index=1
+		if [ -s "$_ro_tpl" ] && [ -n "$_ro_ver" ]; then
+			_ro_ask_index=0
+			_ro_subs=$(grep -m1 '^subpackages=' "$_ro_tpl" 2>/dev/null || true)
+			case "$_ro_subs" in
+				*'$'*|*'('*) _ro_ask_index=1 ;;
+			esac
+		fi
+	fi
+	[ -z "$_ro_ver" ] && _ro_ask_index=1
+	if [ "$_ro_ask_index" = 1 ]; then
+		_ro_idx=$(_index_lookup "$_ro_pkg")
+		if [ -n "$_ro_idx" ]; then
+			_ro_bins=$(printf '%s %s\n' "$_ro_bins" "$(printf '%s\n' "$_ro_idx" | cut -f1)" |
+				tr ' ' '\n' | awk 'NF && !seen[$0]++' | tr '\n' ' ')
+			_ro_bins=${_ro_bins% }
+			if [ -z "$_ro_ver" ]; then
+				_ro_vv=$(printf '%s\n' "$_ro_idx" | awk -F '	' -v p="$_ro_pkg" '$1 == p { print $2; exit }')
+				[ -n "$_ro_vv" ] || _ro_vv=$(printf '%s\n' "$_ro_idx" | awk -F '	' 'NR == 1 { print $2 }')
+				case "$_ro_vv" in
+					*_*) _ro_ver=${_ro_vv%_*} _ro_rev=${_ro_vv##*_} ;;
+				esac
+			fi
+		fi
+	fi
+	rm -f "$_ro_tpl"
+
+	if [ "$_ro_state" = repair ]; then
+		_y "==> Repairing ${_ro_pkg}: template is already gone"
+	else
+		_b "==> Removing ${_ro_pkg} ${_ro_ver}_${_ro_rev}"
+	fi
+	echo "  binaries: ${_ro_bins}"
+	[ -n "$_ro_aliases" ] && echo "  aliases:  ${_ro_aliases}"
+
+	_ro_hits=$(_reverse_dep_hits "$_ro_pkg")
+	_ro_hits=$(printf '%s\n' "$_ro_hits" | tr ' ' '\n' | awk 'NF && !seen[$0]++' | tr '\n' ' ')
+	_ro_hits=${_ro_hits% }
+	if [ -n "$_ro_hits" ]; then
+		if [ "$_ro_state" = present ] && [ "$_ro_force" != 1 ]; then
+			_r "==> Refusing to remove ${_ro_pkg}: still referenced by:"
+			for _ro_h in $_ro_hits; do
+				echo "    ${_ro_h}"
+			done
+			_r '    Fix those templates first, or re-run with -f to force.'
+			return 1
+		fi
+		_y "  warning: still referenced by: ${_ro_hits} (${_ro_state} only)"
+	fi
+
+	_ro_paths=''
+	_commit_track "${SRCPKGS}/${_ro_pkg}"
+	for _ro_a in $_ro_aliases; do
+		_commit_track "${SRCPKGS}/${_ro_a}"
+	done
+
+	if [ -d "$_ro_dir" ]; then
+		rm -rf "$_ro_dir" || _re "failed to delete ${_ro_dir}"
+	fi
+	for _ro_a in $_ro_aliases; do
+		[ -L "${_ro_src}/${_ro_a}" ] && { rm -f "${_ro_src}/${_ro_a}"; echo "  $   removed alias ${_ro_a}"; }
+	done
+
+	# Metadata every template owns (see oco-repository / Manual.md). Running it
+	# on an already-clean tree changes nothing, which is what makes -r usable
+	# as a repair for a removal done by hand.
+	_shlibs_drop "$SHLIBS_APPEND" $_ro_bins
+	_shlibs_drop "$SHLIBS_REMOVE" $_ro_bins
+	_feed_drop "$FEED_OPML" $_ro_bins
+	_lines_drop "${SCRIPT_DIR}/config/autobump-blacklist" $_ro_bins
+	_lines_drop "${SCRIPT_DIR}/config/ignore-pkgs" $_ro_bins
+	_tsv_drop "${SCRIPT_DIR}/config/autobump-packs.tsv" 2 $_ro_bins
+	_tsv_drop "${SCRIPT_DIR}/config/autobump-dependencies.tsv" 1 $_ro_bins
+	_toml_drop_section "$NVCONF" $_ro_bins
+
+	for _ro_f in "$SHLIBS_APPEND" "$SHLIBS_REMOVE" "$FEED_OPML" \
+			"${SCRIPT_DIR}/config/autobump-blacklist" "${SCRIPT_DIR}/config/ignore-pkgs" \
+			"${SCRIPT_DIR}/config/autobump-packs.tsv" "${SCRIPT_DIR}/config/autobump-dependencies.tsv" \
+			"$NVCONF"; do
+		_commit_track "${_ro_f#"$SCRIPT_DIR"/}"
+	done
+
+	# oco-removed-packages: uninstalls the package on systems that have it.
+	_ro_removed="${SCRIPT_DIR}/${SRCPKGS}/oco-removed-packages/template"
+	if [ -f "$_ro_removed" ]; then
+		if [ -z "$_ro_ver" ]; then
+			_y "  no version found for ${_ro_pkg} (template, git and the published index are silent)"
+			_y "  add ' <bin><=version_revision' to ${SRCPKGS}/oco-removed-packages by hand"
+		elif _replaces_add "$_ro_removed" "${_ro_ver}_${_ro_rev}" $_ro_bins; then
+			_ro_today="0.1.$(date +%Y%m%d)"
+			_ro_oldver=$(grep -m1 '^version=' "$_ro_removed" | cut -d= -f2-)
+			_ro_oldrev=$(grep -m1 '^revision=' "$_ro_removed" | cut -d= -f2-)
+			[ -n "$_ro_oldrev" ] || _ro_oldrev=0
+			if [ "$_ro_today" = "$_ro_oldver" ]; then
+				# Second removal on the same day: bump revision, not version.
+				_set_template_field "$_ro_removed" revision $((_ro_oldrev + 1))
+			else
+				_set_template_field "$_ro_removed" version "$_ro_today"
+				_set_template_field "$_ro_removed" revision 1
+			fi
+		fi
+		_commit_track "${SRCPKGS}/oco-removed-packages/template"
+	fi
+
+	generate_list
+	_commit_track .gitignore
+
+	# --- verification: is the tree really in the desired state? -----------
+	if _verify_clean "$_ro_pkg" "${_ro_ver:+${_ro_ver}_${_ro_rev}}" $_ro_bins; then
+		_g '  verified: template, aliases and metadata are clean'
+	else
+		_y '  the leftovers above need manual attention'
+		_ro_rc=1
+	fi
+
+	_ro_top=$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null || true)
+	_ro_here=$(cd "$SCRIPT_DIR" && pwd -P)
+	if [ -z "$_ro_top" ] || [ "$_ro_top" != "$_ro_here" ]; then
+		_y "  not a git checkout of ${_ro_here}; changes left uncommitted"
+		return "$_ro_rc"
+	fi
+	_ro_msg="remove ${_ro_pkg}${_ro_ver:+ ${_ro_ver}}"
+	# shellcheck disable=SC2086 # word splitting of the path list is intended
+	if [ -z "$(git -C "$SCRIPT_DIR" status --porcelain -- $_ro_paths 2>/dev/null)" ]; then
+		_g '  already in the desired state; nothing to commit'
+	elif _ro_out=$(git -C "$SCRIPT_DIR" commit -m "$_ro_msg" -- $_ro_paths 2>&1); then
+		_g "  committed: ${_ro_msg}"
+	else
+		_y "  commit failed:"
+		printf '%s\n' "$_ro_out" | sed 's/^/    /'
+	fi
+	echo "  CI purges the published binaries once this commit is pushed."
+	return "$_ro_rc"
+}
+
+# Every name that resolves to a template in srcpkgs: directory names, alias
+# symlinks, and literal `subpackages=` words. Used to tell a real leftover from
+# a subpackage that simply never had its own directory.
+_known_packages() {
+	for _kp_d in "${SCRIPT_DIR}/${SRCPKGS}"/*; do
+		[ -e "$_kp_d" ] || [ -L "$_kp_d" ] || continue
+		printf '%s\n' "${_kp_d##*/}"
+	done
+	for _kp_t in "${SCRIPT_DIR}/${SRCPKGS}"/*/template; do
+		[ -f "$_kp_t" ] || continue
+		_kp_line=$(grep -m1 '^subpackages=' "$_kp_t" 2>/dev/null || true)
+		[ -n "$_kp_line" ] || continue
+		_kp_line=${_kp_line#subpackages=}
+		_kp_line=$(printf '%s\n' "$_kp_line" | tr -d "\"'")
+		_kp_dyn=0
+		case "$_kp_line" in *'$'*|*'('*) _kp_dyn=1 ;; esac
+		for _kp_w in $_kp_line; do
+			case "$_kp_w" in *'$'*|*'('*|*')'*) continue ;; esac
+			if [ "$_kp_dyn" = 1 ]; then
+				case "$_kp_w" in *-*) ;; *) continue ;; esac
+			fi
+			printf '%s\n' "$_kp_w"
+		done
+	done
+}
+
+# Entries left behind by removals done by hand: names that still sit in the
+# metadata but have no template any more. Read-only; prints "<file>: <name>".
+_metadata_orphans() {
+	_mo_src="${SCRIPT_DIR}/${SRCPKGS}"
+	_mo_known=$(_known_packages | sort -u)
+	_mo_have() {
+		printf '%s\n' "$_mo_known" | grep -qxF -- "$1"
+	}
+
+	if [ -f "$FEED_OPML" ]; then
+		sed -n 's/.*title="\([^"]*\)".*/\1/p' "$FEED_OPML" | sort -u | while IFS= read -r _mo_n; do
+			case "$_mo_n" in ''|package-update) continue ;; esac
+			_mo_have "$_mo_n" || printf 'config/feed.opml: %s\n' "$_mo_n"
+		done
+	fi
+	for _mo_f in "$SHLIBS_APPEND" "$SHLIBS_REMOVE"; do
+		[ -f "$_mo_f" ] || continue
+		awk 'NF >= 2 { print $2 }' "$_mo_f" | sort -u | while IFS= read -r _mo_p; do
+			_mo_n=$(pkg_name "$_mo_p")
+			_mo_have "$_mo_n" || printf '%s: %s\n' "${_mo_f#"$SCRIPT_DIR"/}" "$_mo_n"
+		done
+	done
+	for _mo_f in "${SCRIPT_DIR}/config/autobump-blacklist" "${SCRIPT_DIR}/config/ignore-pkgs"; do
+		[ -f "$_mo_f" ] || continue
+		while IFS= read -r _mo_n; do
+			case "$_mo_n" in ''|'#'*) continue ;; esac
+			_mo_have "$_mo_n" || printf '%s: %s\n' "${_mo_f#"$SCRIPT_DIR"/}" "$_mo_n"
+		done < "$_mo_f"
+	done
+	for _mo_f in "${SCRIPT_DIR}/config/autobump-packs.tsv" "${SCRIPT_DIR}/config/autobump-dependencies.tsv"; do
+		[ -f "$_mo_f" ] || continue
+		_mo_col=2
+		case "${_mo_f##*/}" in autobump-dependencies.tsv) _mo_col=1 ;; esac
+		awk -F '	' -v c="$_mo_col" '$0 !~ /^#/ && NF >= c { print $c }' "$_mo_f" |
+			sort -u | while IFS= read -r _mo_n; do
+				_mo_have "$_mo_n" || printf '%s: %s\n' "${_mo_f#"$SCRIPT_DIR"/}" "$_mo_n"
+			done
+	done
+	if [ -f "$NVCONF" ]; then
+		sed -n 's/^\["\{0,1\}\([^]"]*\)"\{0,1\}\]$/\1/p' "$NVCONF" | sort -u |
+			while IFS= read -r _mo_n; do
+				_mo_have "$_mo_n" || printf '%s: %s\n' "${NVCONF#"$SCRIPT_DIR"/}" "$_mo_n"
+			done
+	fi
+	for _mo_l in "${_mo_src}"/*; do
+		[ -L "$_mo_l" ] || continue
+		[ -e "$_mo_l" ] || printf '%s: dangling alias -> %s\n' "${_mo_l#"$SCRIPT_DIR"/}" "$(readlink "$_mo_l")"
+	done
+	sed -n 's|^!/srcpkgs/||p' "${SCRIPT_DIR}/.gitignore" 2>/dev/null |
+		while IFS= read -r _mo_n; do
+			[ -n "$_mo_n" ] || continue
+			_mo_have "$_mo_n" || printf '.gitignore: %s\n' "$_mo_n"
+		done
+}
+
+# Report leftovers without touching anything. Returns 1 when there are any, so
+# a caller can tell "clean" from "needs a repair run".
+_report_orphans() {
+	_b '==> Leftovers: metadata naming packages that have no template'
+	_mo_list=$(_metadata_orphans)
+	if [ -z "$_mo_list" ]; then
+		_g '  none: every metadata entry still has a template'
+		return 0
+	fi
+	printf '%s\n' "$_mo_list" | sed 's/^/    /'
+	echo
+	echo '  Repair a package leftover with: ./ocoman -r <name...>'
+	echo '  Feed titles that are not package names (e.g. upstream app names) need a manual edit.'
+	echo '  Binaries still published are purged by CI once the repair commit is pushed.'
+	return 1
+}
+
+do_remove() {
+	_dr_all='' _dr_force=''
+	for _dr_a in "$@"; do
+		case "$_dr_a" in
+			-f|--force) _dr_force=1 ;;
+			-*) fatal "unknown option: ${_dr_a}" ;;
+			*) _dr_all="${_dr_all} ${_dr_a}" ;;
+		esac
+	done
+	[ -d "${SCRIPT_DIR}/${SRCPKGS}" ] || fatal "srcpkgs directory not found: ${SCRIPT_DIR}/${SRCPKGS}"
+	# No package named: report what other removals left behind, change nothing.
+	if [ -z "$_dr_all" ]; then
+		_report_orphans
+		return $?
+	fi
+	for _dr_pkg in $_dr_all; do
+		_remove_one "$_dr_pkg" "$_dr_force" || return 1
+	done
+	return 0
+}
+
 # --- Test in CI ---
 
 _all_templates() {
@@ -1888,6 +2626,7 @@ main() {
 		add-oco|--add-oco|-o)                             set -- -o ;;
 		to-void|--to-void|tv)      shift; do_to_void "$@"; return 0 ;;
 		to-oco|--to-oco|to)         shift; do_to_oco "$@"; return 0 ;;
+		remove|rm|--remove)         shift; do_remove "$@"; return $? ;;
 		autobump|--autobump)      shift; do_autobump "$@"; return 0 ;;
 		shlibs|--shlibs|-l)                               set -- -l ;;
 		test|--test|-t)                       shift; set -- -t "$@" ;;
@@ -1897,7 +2636,8 @@ main() {
 
 	_opt='' OPTIND=1 OPTARG=''
 	_do_update='' _do_packages='' _do_web='' _do_main='' _do_archs='' _do_check='' _do_check_feeds='' _cf_rc=0
-	while getopts 'huwmpsacioltF' _opt; do
+	_do_remove='' _remove_pkgs='' _do_force=''
+	while getopts 'huwmpsacioltFfr:' _opt; do
 		case "$_opt" in
 			h) usage; return 0 ;;
 			u) _do_update=1 ;;
@@ -1912,16 +2652,28 @@ main() {
 			l) _do_shlibs=1 ;;
 			t) _do_test=1 ;;
 			F) _do_check_feeds=1 ;;
+			f) _do_force=1 ;;
+			r) _do_remove=1; _remove_pkgs="${_remove_pkgs} ${OPTARG}" ;;
 			*) usage >&2; return 1 ;;
 		esac
 	done
 
-	[ -n "$_do_update$_do_packages$_do_web$_do_main$_do_archs$_do_check$_do_init$_do_add_oco$_do_shlibs$_do_test$_do_check_feeds" ] ||
+	[ -n "$_do_update$_do_packages$_do_web$_do_main$_do_archs$_do_check$_do_init$_do_add_oco$_do_shlibs$_do_test$_do_check_feeds$_do_remove" ] ||
 		{ usage >&2; return 1; }
 
 	if [ "$_do_update" = 1 ] || [ "$_do_web" = 1 ] || [ "$_do_main" = 1 ] || [ "$_do_check" = 1 ] \
-			|| [ "$_do_test" = 1 ] || [ "$_do_check_feeds" = 1 ]; then
+			|| [ "$_do_test" = 1 ] || [ "$_do_check_feeds" = 1 ] || [ "$_do_remove" = 1 ]; then
 		[ -d "$SRCPKGS" ] || fatal "srcpkgs directory not found: ${SRCPKGS}"
+	fi
+
+	if [ "$_do_remove" = 1 ]; then
+		shift $((OPTIND - 1))
+		# Extra positional words (#2..) are additional packages.
+		# shellcheck disable=SC2086 # word splitting of the package list is intended
+		set -- $_remove_pkgs "$@"
+		[ "$_do_force" = 1 ] && set -- -f "$@"
+		do_remove "$@"
+		return $?
 	fi
 
 	if [ "$_do_test" = 1 ]; then

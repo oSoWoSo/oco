@@ -1,14 +1,3 @@
-# WARNING
-
-Due to updates on the hosting server, our websites will be unavailable tomorrow between 10:00 p.m. and 11:00 p.m.
-
-This also affects repo.osowoso.org 😭
-
-We apologize
-P.S.: It would be nice to have a mirror so the packages would always be available for download
-
-# WARNING
-
 ## This is:
 vOid Community repOsitory (oco)  
 aka

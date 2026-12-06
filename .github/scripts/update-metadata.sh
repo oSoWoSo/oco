@@ -1,14 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-git config user.name "oSoWoSo-bot"
-git config user.email "mail@osowoso.org"
-git add .gitignore
-if ! git diff --cached --quiet; then
-  # Amend generated metadata into the current HEAD
-  git commit --amend --no-edit
-fi
-
+# The writer checks out this SHA from the remote in a separate job. Generated
+# metadata is local scratch state: amending HEAD would name an unpublished commit.
 source_sha=$(git rev-parse HEAD)
 if [[ -n ${GITHUB_OUTPUT:-} ]]; then
   echo "source_sha=$source_sha" >> "$GITHUB_OUTPUT"

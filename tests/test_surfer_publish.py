@@ -191,5 +191,74 @@ class PublicationCreationTests(unittest.TestCase):
         self.assertEqual(validator.validate(self.root, "testing"), manifest)
 
 
+class MetadataPublicationTests(unittest.TestCase):
+    def git(self, *args, cwd=None):
+        return subprocess.check_output(
+            ["git", *args], cwd=cwd or self.repo, text=True, stderr=subprocess.STDOUT
+        ).strip()
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.repo = self.root / "request"
+        self.repo.mkdir()
+        tool = self.repo / "tools/repository/surfer-publish.py"
+        tool.parent.mkdir(parents=True)
+        tool.write_bytes((ROOT / "tools/repository/surfer-publish.py").read_bytes())
+        (self.repo / ".gitignore").write_text("# Start of templates list\n!/srcpkgs/old\n")
+        self.git("init", "-q")
+        self.git("config", "user.name", "Test")
+        self.git("config", "user.email", "test@example.org")
+        self.git("add", ".")
+        self.git("commit", "-qm", "source")
+        self.source_sha = self.git("rev-parse", "HEAD")
+        self.remote = self.root / "remote.git"
+        self.git("clone", "--bare", str(self.repo), str(self.remote))
+
+    def request(self, *, dirty, output_file=True):
+        if dirty:
+            (self.repo / ".gitignore").write_text("# Start of templates list\n")
+        env = dict(os.environ, RUNNER_TEMP=str(self.root), RUN_ID="123")
+        env.pop("GITHUB_OUTPUT", None)
+        if output_file:
+            env["GITHUB_OUTPUT"] = str(self.root / "outputs")
+        result = subprocess.run(
+            ["bash", str(ROOT / ".github/scripts/update-metadata.sh")],
+            cwd=self.repo, env=env, text=True, capture_output=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        manifest = json.loads((self.root / "surfer-publication/manifest.json").read_text())
+        # The independent publication job must be able to fetch the manifest's
+        # source from the remote, not just find it in the request job's objects.
+        checkout = self.root / "publish"
+        checkout.mkdir()
+        self.git("init", "-q", cwd=checkout)
+        fetched = subprocess.run(
+            ["git", "fetch", "--depth=1", str(self.remote), manifest["source_sha"]],
+            cwd=checkout, text=True, capture_output=True,
+        )
+        self.assertEqual(fetched.returncode, 0, fetched.stdout + fetched.stderr)
+        self.assertEqual(manifest["source_sha"], self.source_sha)
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.source_sha)
+        self.assertEqual(manifest["source_run_id"], "123")
+        self.assertTrue(manifest["update_main_index"])
+        self.assertEqual(manifest["package_arches"], [])
+        self.assertEqual(self.git("diff", "--cached", "--name-only"), "")
+        if output_file:
+            self.assertEqual((self.root / "outputs").read_text(), f"source_sha={self.source_sha}\n")
+        else:
+            self.assertIn(f"source_sha={self.source_sha}\n", result.stdout)
+
+    def test_dirty_generated_metadata_keeps_a_fetchable_source(self):
+        self.request(dirty=True)
+        self.assertEqual(
+            (self.repo / ".gitignore").read_text(), "# Start of templates list\n"
+        )
+
+    def test_clean_metadata_keeps_a_fetchable_source_without_output_file(self):
+        self.request(dirty=False, output_file=False)
+
+
 if __name__ == "__main__":
     unittest.main()

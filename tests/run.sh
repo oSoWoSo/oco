@@ -1731,6 +1731,7 @@ echo '== detect-update.sh =='
 python3 "$SCRIPT_DIR/tests/test_detect_update.py" || _FAIL=$((_FAIL + 1))
 
 python3 "$SCRIPT_DIR/tests/test_build_gate.py" || _FAIL=$((_FAIL + 1))
+python3 "$SCRIPT_DIR/tests/test_build_detect.py" || _FAIL=$((_FAIL + 1))
 
 echo '== repository paths, layout, and website publication boundary =='
 python3 "$SCRIPT_DIR/tests/test_paths.py" || _FAIL=$((_FAIL + 1))

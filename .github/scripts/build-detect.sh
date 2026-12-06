@@ -88,65 +88,42 @@ elif [ -n "$INPUT_TEMPLATES" ]; then
 elif [ "$EVENT_NAME" = "push" ] || [ "$EVENT_NAME" = "pull_request" ]; then
 	BASE_SHA=""
 	HEAD_SHA=""
-	UNCERTAIN_OCO_BASE=false
 	if [ "$EVENT_NAME" = "pull_request" ]; then
 		BASE_SHA="$PR_BASE_SHA"
 		HEAD_SHA="$PR_HEAD_SHA"
 	else
 		HEAD_SHA="$PUSH_AFTER"
-		if [ "$CURRENT_BRANCH" = "OCO" ]; then
-			# Push event SHAs are immutable. Do not substitute the moving
-			# branch tip (or HEAD^) when the exact before commit is absent.
-			if [ -z "$PUSH_BEFORE" ] || [ "$PUSH_BEFORE" = "$ZERO_SHA" ]; then
-				UNCERTAIN_OCO_BASE=true
-			else
-				if ! git cat-file -e "$PUSH_BEFORE" 2>/dev/null; then
-					git fetch --no-tags origin "$PUSH_BEFORE" >/dev/null 2>&1 || true
-				fi
-				if git cat-file -e "$PUSH_BEFORE" 2>/dev/null; then
-					BASE_SHA="$PUSH_BEFORE"
-				else
-					UNCERTAIN_OCO_BASE=true
-				fi
+		BASE_SHA="$PUSH_BEFORE"
+		# Every existing branch uses the immutable push range, including
+		# force-pushes. Never replace a missing before commit with HEAD^.
+		if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != "$ZERO_SHA" ]; then
+			if ! git cat-file -e "$BASE_SHA" 2>/dev/null; then
+				git fetch --no-tags origin "$BASE_SHA" >/dev/null 2>&1 || true
 			fi
-		else
-			BASE_SHA="$ZERO_SHA"
+		elif [ "$CURRENT_BRANCH" != "OCO" ]; then
+			# A new feature branch has no before SHA. Compare actual Git trees:
+			# the generated .gitignore inventory can lag package renames/removals.
+			echo "No push before SHA; comparing against origin/OCO tree"
+			BASE_SHA=$(git rev-parse --verify 'origin/OCO^{commit}' 2>/dev/null || true)
 		fi
 	fi
 	echo "DEBUG: BASE_SHA=$BASE_SHA"
 	echo "DEBUG: HEAD_SHA=$HEAD_SHA"
-	if [ "$UNCERTAIN_OCO_BASE" = "true" ]; then
-		echo "::warning::OCO push before SHA is zero or unavailable; building all packages without inferring removals"
-		packages=$(all_packages)
-	elif [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "$ZERO_SHA" ] ||
+	if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "$ZERO_SHA" ] ||
 		! git cat-file -e "$BASE_SHA" 2>/dev/null; then
-		echo "No direct diff base; reading origin/OCO .gitignore for package list"
-		_main_list=$(git show origin/OCO:.gitignore 2>/dev/null | sed -n 's|^!/srcpkgs/\([^/]*\)/*$|\1|p' | sort -fu || true)
-		if [ -n "$_main_list" ]; then
-			_current_list=$(list_srcpkgs srcpkgs)
-			_added=$(grep -Fxvf <(printf '%s\n' "$_main_list") <(printf '%s\n' "$_current_list") || true)
-			_removed=$(grep -Fxvf <(printf '%s\n' "$_current_list") <(printf '%s\n' "$_main_list") || true)
-			removed=$(printf '%s\n' "$_removed" | tr '\n' ' ' | sed 's/ $//')
-			_common=$(grep -Fxf <(printf '%s\n' "$_main_list") <(printf '%s\n' "$_current_list") || true)
-			_modified=""
-			for _pkg in $_common; do
-				if git show origin/OCO:srcpkgs/$_pkg/template 2>/dev/null |
-					diff -q - srcpkgs/$_pkg/template >/dev/null 2>&1; then
-					:
-				else
-					_modified="$_modified$_pkg "
-				fi
-			done
-			packages=$(printf '%s\n%s' "$_added" "$_modified" | grep -v '^$' | tr '\n' ' ' | sed 's/ $//')
-		else
-			echo "  Warning: origin/OCO:.gitignore empty or not found; building all packages"
-			packages=$(all_packages)
-		fi
+		echo "::warning::No usable diff base; building all packages without inferring removals"
+		packages=$(all_packages)
 	else
 		_diff=$(git diff --name-status "$BASE_SHA" "$HEAD_SHA" -- 'srcpkgs/*')
 		packages=$(printf '%s\n' "$_diff" |
-			awk '$1 ~ /^[ACMR]/ { if (substr($1,1,1)=="R") print $3; else print $2 }' |
-			cut -d/ -f2 | sort -u | tr '\n' ' ' | sed 's/ $//')
+			awk '$1 ~ /^[ACDMR]/ { print $2; if ($1 ~ /^[CR]/) print $3 }' |
+			cut -d/ -f2 | sort -u |
+			while IFS= read -r _pkg; do
+				[ -n "$_pkg" ] || continue
+				# Deleted patches still change a surviving package, but a
+				# removed package itself must not become a build target.
+				[ ! -d "srcpkgs/$_pkg" ] || printf '%s\n' "$_pkg"
+			done | tr '\n' ' ' | sed 's/ $//')
 		removed=$(printf '%s\n' "$_diff" |
 			awk '$1=="D"{print $2} $1~/^R/{print $2}' |
 			cut -d/ -f2 | sort -u |

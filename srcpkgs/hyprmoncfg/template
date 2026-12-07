@@ -1,6 +1,6 @@
 # Template file for 'hyprmoncfg'
 pkgname=hyprmoncfg
-version=1.30.3
+version=1.30.5
 revision=1
 build_style=go
 go_import_path=github.com/crmne/hyprmoncfg
@@ -10,7 +10,7 @@ maintainer="zenobit <zen@osowoso.org>"
 license="MIT"
 homepage="https://github.com/crmne/hyprmoncfg/"
 distfiles="https://github.com/crmne/hyprmoncfg/archive/v${version}.tar.gz"
-checksum=d18edc2ed4334943087189e3805b816c5f90bdaa624d64c2426ec516595e541a
+checksum=3cb55e893e46ed06fe3231f3637d79b3a0ef1498a89a72b031526576e9eb3635
 
 post_install() {
 	vlicense LICENSE

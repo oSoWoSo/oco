@@ -1,0 +1,43 @@
+# Template file for 'lumo-desktop'
+pkgname=lumo-desktop
+version=0.5.11
+revision=1
+# Upstream publishes no tags; pin a master snapshot for a reproducible build.
+_commit=8009991dd07446206fbd65e101406c4b9d1a22b7
+archs="x86_64* aarch64*"
+build_helper="rust"
+hostmakedepends="nodejs cargo pkg-config python3 cmake perl"
+makedepends="glib-devel cairo-devel gdk-pixbuf-devel gtk+3-devel pango-devel
+ libwebkit2gtk41-devel libsoup3-devel"
+short_desc="Desktop app for Lumo, Proton's privacy-first AI assistant"
+maintainer="zenobit <zen@osowoso.org>"
+license="GPL-3.0-only"
+homepage="https://github.com/ProtonLumo/lumo-desktop"
+changelog="https://raw.githubusercontent.com/ProtonLumo/lumo-desktop/master/changelog.md"
+distfiles="https://github.com/ProtonLumo/lumo-desktop/archive/${_commit}.tar.gz"
+checksum=752d45d943000a615c975b0b9b324c56a327a72f7e8daab1546c7694a704006b
+
+pre_build() {
+	export npm_config_fund=false
+	export npm_config_audit=false
+	npm ci --ignore-scripts
+}
+
+do_build() {
+	# Upstream's compiled-in default is the internal dev host
+	# https://lumo.proton.dev, whose certificate is not publicly trusted
+	# ("Unacceptable TLS certificate" in the main webview). Releases use .me.
+	export LUMO_URL="https://lumo.proton.me"
+	# The CLI enables tauri/custom-protocol (embedded frontend) and runs
+	# beforeBuildCommand, which rebuilds src-tauri/dist from webview/.
+	./node_modules/.bin/tauri build --no-bundle --ci
+}
+
+do_install() {
+	vbin src-tauri/target/release/lumo-desktop
+	vinstall "${FILESDIR}/lumo-desktop.desktop" 644 usr/share/applications
+	vinstall src-tauri/icons/32x32.png 644 usr/share/icons/hicolor/32x32/apps me.proton.lumo-app.png
+	vinstall src-tauri/icons/64x64.png 644 usr/share/icons/hicolor/64x64/apps me.proton.lumo-app.png
+	vinstall src-tauri/icons/128x128.png 644 usr/share/icons/hicolor/128x128/apps me.proton.lumo-app.png
+	vinstall "src-tauri/icons/128x128@2x.png" 644 usr/share/icons/hicolor/256x256/apps me.proton.lumo-app.png
+}

@@ -1,2 +1,2 @@
 #!/bin/sh
-exec /usr/lib/opencode2-desktop/ai.opencode "$@"
+exec /usr/lib/opencode-desktop/ai.opencode "$@"

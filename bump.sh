@@ -196,23 +196,32 @@ _build_one() {
 # Conservative fallback: when the batch machinery is unavailable, leave it
 # to the caller's legacy xxautobump loop.
 _bump_single() {
-	local pkg="$1" batch root plan
-	if command -v python3 >/dev/null 2>&1; then
-		batch="$XBPS_DISTDIR/tools/autobump/autobump-batch.py"
-		[[ -f "$batch" ]] || return 1
-	else
+	local pkg="$1" batch root plan candidate
+	if ! command -v python3 >/dev/null 2>&1; then
 		return 1
 	fi
-	# Operate on the repository holding $sourceDir (the void checkout when
-	# sourceDir points at its srcpkgs/, otherwise the OCO checkout).
-	if [[ "$sourceDir" == */srcpkgs && -f "${sourceDir%/srcpkgs}/xbps-src" ]]; then
-		root="${sourceDir%/srcpkgs}"
-	else
+	# Work on the repository that holds the autobump tooling (tools/autobump
+	# and config/autobump-packs.tsv). In CI that is the OCO checkout, which
+	# $destinationDir points at: the merge step only copies srcpkgs/ into
+	# $XBPS_DISTDIR, so the tools never live in the void checkout itself.
+	root=
+	for candidate in \
+		"${destinationDir%/srcpkgs}" \
+		"${sourceDir%/srcpkgs}" \
+		"$XBPS_DISTDIR"; do
+		[[ -n "$candidate" && -d "$candidate" ]] || continue
+		if [[ -f "$candidate/tools/autobump/autobump-batch.py" &&
+			-f "$candidate/config/autobump-packs.tsv" ]]; then
+			root="$candidate"
+			break
+		fi
+	done
+	if [[ -z "$root" ]]; then
+		batch="$XBPS_DISTDIR/tools/autobump/autobump-batch.py"
+		[[ -f "$batch" ]] || return 1
 		root="$XBPS_DISTDIR"
 	fi
-	if [[ ! -f "$root/config/autobump-packs.tsv" && -f "$(dirname "$root")/config/autobump-packs.tsv" ]]; then
-		root="$(dirname "$root")"
-	fi
+	batch="$root/tools/autobump/autobump-batch.py"
 	if [[ -L "$sourceDir/$pkg" ]]; then
 		_y "$pkg is a symlink; skipping bump"
 		SKIPPED+=("$pkg (symlink)")
@@ -229,20 +238,28 @@ _bump_single() {
 	plan=$(mktemp) || {
 		_r "Error creating temporary file"
 		FAILED+=("$pkg")
-		return 1
+		return 2
 	}
 	local xbps_arg=()
+	local xbps_cmd=""
 	if [[ -n "${XBPS_SRC:-}" ]]; then
-		xbps_arg=(--xbps-src "$XBPS_SRC")
+		xbps_cmd="$XBPS_SRC"
 	elif [[ -x "$root/xbps-src" ]]; then
-		xbps_arg=(--xbps-src "$root/xbps-src")
+		xbps_cmd="$root/xbps-src"
+	elif [[ -x "$XBPS_DISTDIR/xbps-src" ]]; then
+		# In CI the tooling lives in the OCO checkout while xbps-src is in
+		# the merged void checkout; pass it along like autobump-plan.sh does.
+		xbps_cmd="$XBPS_DISTDIR/xbps-src"
+	fi
+	if [[ -n "$xbps_cmd" ]]; then
+		xbps_arg=(--xbps-src "$xbps_cmd")
 	fi
 	if ! python3 "$batch" plan "$pkg" --output "$plan" --repo-root "$root" "${xbps_arg[@]}" 2>"$plan.err"; then
 		_r "Error planning $pkg"
 		cat "$plan.err" >&2
 		rm -f "$plan" "$plan.err"
 		FAILED+=("$pkg (plan)")
-		return 0
+		return 2
 	fi
 	rm -f "$plan.err"
 	if [[ ! -s "$plan" ]]; then
@@ -256,68 +273,77 @@ _bump_single() {
 		cat "$plan.err" >&2
 		rm -f "$plan" "$plan.err"
 		FAILED+=("$pkg (apply)")
-		return 0
+		return 2
 	fi
 	rm -f "$plan.err"
 	local failed=0
-	while IFS=$'\t' read -r package version kind _order; do
-		[[ -n "$package" ]] || continue
-		if [[ "$kind" == version ]]; then
-			_g "$package bumped to $version"
-			SUCCEEDED+=("$package (bumped to $version)")
+	# Read the plan with names that cannot shadow _bump()'s loop variable:
+	# `read` clears the name on EOF, and the function is called from _bump().
+	while IFS=$'\t' read -r _p _v _k _o; do
+		[[ -n "$_p" ]] || continue
+		if [[ "$_k" == version ]]; then
+			_g "$_p bumped to $_v"
+			SUCCEEDED+=("$_p (bumped to $_v)")
 			if [[ "$build" = 1 ]]; then
-				if _build_one "$package"; then
-					if git add . && git commit -m "$package: update to $version"; then
-						_g "$package committed successfully"
+				if _build_one "$_p"; then
+					if git add . && git commit -m "$_p: update to $_v"; then
+						_g "$_p committed successfully"
 					else
-						_r "Error committing $package"
-						FAILED+=("$package (commit)")
+						_r "Error committing $_p"
+						FAILED+=("$_p (commit)")
 						failed=$((failed + 1))
 					fi
 				else
-					_r "Error building $package"
-					FAILED+=("$package (build)")
+					_r "Error building $_p"
+					FAILED+=("$_p (build)")
 					failed=$((failed + 1))
 				fi
 			fi
 		else
-			_g "$package: raised revision for updated dependencies"
-			SUCCEEDED+=("$package (revision bump)")
+			_g "$_p: raised revision for updated dependencies"
+			SUCCEEDED+=("$_p (revision bump)")
 		fi
 	done <"$plan"
 	rm -f "$plan"
 	if ((failed)); then
 		_r "Bumping done with $failed error(s)"
-		return 1
+		return 2
 	fi
 	_g "Bumping done"
 	return 0
 }
 
 _bump() {
-	local package revdeps dep new output failed=0
+	local package revdeps dep new output failed=0 rc=0
 	local -A _bumped=()
-	if ((${#packageList[@]} == 1)); then
-		if _bump_single "${packageList[0]}"; then
-			return 0
-		fi
-		_y "Falling back to xxautobump for ${packageList[0]}"
-	fi
 	for package in "${packageList[@]}"; do
+		if [[ -n "${_bumped[$package]:-}" ]]; then
+			_y "$package already bumped this run; skipping"
+			SKIPPED+=("$package (already bumped)")
+			continue
+		fi
+		# Prefer the shared autobump pipeline (autobump-batch.py plan/apply)
+		# for every package: bump-template.sh hashes the distfiles directly,
+		# so unlike the legacy xxautobump -> xgensum path it needs no
+		# bootstrapped masterdir. _bump_single returns 1 only when that
+		# tooling is unavailable; failures are already recorded.
+		_bump_single "$package"
+		rc=$?
+		if [[ "$rc" != 1 ]]; then
+			_bumped[$package]=1
+			continue
+		fi
+		_y "Falling back to xxautobump for $package"
 		if [[ -L "$sourceDir/$package" ]]; then
 			_y "$package is a symlink; skipping bump"
 			SKIPPED+=("$package (symlink)")
+			_bumped[$package]=1
 			continue
 		fi
 		if [[ -f "$sourceDir/$package/template" ]] && ! grep -qE '^[[:space:]]*distfiles=' "$sourceDir/$package/template"; then
 			_y "$package has no distfiles; treating as metapackage"
 			SKIPPED+=("$package (metapackage)")
 			_bumped[$package]=1
-			continue
-		fi
-		if [[ -n "${_bumped[$package]:-}" ]]; then
-			_y "$package already bumped this run; skipping"
-			SKIPPED+=("$package (already bumped)")
 			continue
 		fi
 		new=''

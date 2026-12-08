@@ -1,6 +1,6 @@
 # Template file for 'zalos'
 pkgname=zalos
-version=1.4.4
+version=1.4.5
 revision=1
 build_style=cmake
 configure_args="-DZALOS_SYSTEM_OPUS=ON"
@@ -16,7 +16,7 @@ license="MIT AND BSD-3-Clause AND OFL-1.1"
 homepage="https://github.com/cpfriend1721994/zalos"
 changelog="https://raw.githubusercontent.com/cpfriend1721994/zalos/refs/heads/main/CHANGELOG.md"
 distfiles="https://github.com/cpfriend1721994/zalos/archive/refs/tags/v${version}.tar.gz"
-checksum=7bf6e85fc2eed6715f1c44df1276039ebc6946b4d53c1118ef9d49b04cce68ee
+checksum=efa864b2ebdc465cda69322901be3f5dc11da5a9b14df32f50c932953e368853
 make_check_pre="env QT_QPA_PLATFORM=offscreen"
 
 if [ "$XBPS_CHECK_PKGS" ]; then

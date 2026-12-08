@@ -1,9 +1,9 @@
 # Template file for 'opencode2'
 pkgname=opencode2
-version=2.4.4
+version=2.4.6
 revision=1
 archs="x86_64 aarch64"
-hostmakedepends="bun nodejs python3 git"
+hostmakedepends="bun nodejs python3 git tar"
 makedepends="alsa-lib at-spi2-atk at-spi2-core cairo libcups libgbm
  libX11 libXcomposite libXdamage libXext libXfixes libXrandr libxcb
  libxkbcommon eudev-libudev gtk+3 nspr nss"
@@ -13,9 +13,9 @@ maintainer="zenobit <zen@osowoso.org>"
 license="MIT"
 homepage="https://github.com/anomalyco/opencode"
 distfiles="https://github.com/anomalyco/opencode/archive/refs/tags/v${version}.tar.gz"
-checksum=2a4015c8328bc3c5a4139c78db4f826e572ee4e9c1ac51f6ac97fc00e72286e8
-nostrip_files="/usr/bin/opencode /usr/lib/opencode2-desktop/*"
-nopie_files="/usr/bin/opencode /usr/lib/opencode2-desktop/*"
+checksum=8a668bac150f92ded63132800a3e6a93254b85dc9f1b4154406fe927553960a9
+nostrip_files="/usr/bin/opencode /usr/lib/opencode-desktop/*"
+nopie_files="/usr/bin/opencode /usr/lib/opencode-desktop/*"
 noshlibprovides=yes
 nocross="opencode build uses process.arch"
 conflicts="opencode>=0"
@@ -39,10 +39,6 @@ case "$XBPS_TARGET_MACHINE" in
 esac
 
 do_build() {
-	# Upstream scripts use bunx, which the Void bun package does not provide.
-	mkdir -p "${wrksrc}/.bin"
-	ln -sf "$(command -v bun)" "${wrksrc}/.bin/bunx"
-	export PATH="${wrksrc}/.bin:${PATH}"
 	export OPENCODE_VERSION="${version}"
 	export OPENCODE_CHANNEL=latest
 	export OPENCODE_TARGET="${_cli_target}"
@@ -72,13 +68,13 @@ do_install() {
 	chmod 600 "${DESTDIR}/etc/sv/opencode/conf"
 	vdoc "${FILESDIR}/README.voidlinux"
 
-	vmkdir usr/lib/opencode2-desktop
-	vcopy "packages/desktop/dist/${_electron_output}/*" usr/lib/opencode2-desktop
+	vmkdir usr/lib/opencode-desktop
+	vcopy "packages/desktop/dist/${_electron_output}/*" usr/lib/opencode-desktop
 	# Share the CLI with the main package rather than shipping a second copy.
-	rm "${DESTDIR}/usr/lib/opencode2-desktop/resources/opencode-cli"
+	rm "${DESTDIR}/usr/lib/opencode-desktop/resources/opencode-cli"
 	ln -s /usr/bin/opencode \
-		"${DESTDIR}/usr/lib/opencode2-desktop/resources/opencode-cli"
-	chmod 4755 "${DESTDIR}/usr/lib/opencode2-desktop/chrome-sandbox"
+		"${DESTDIR}/usr/lib/opencode-desktop/resources/opencode-cli"
+	chmod 4755 "${DESTDIR}/usr/lib/opencode-desktop/chrome-sandbox"
 	vbin "${FILESDIR}/opencode-desktop"
 	vinstall "${FILESDIR}/ai.opencode.desktop.desktop" 644 usr/share/applications
 	vinstall packages/desktop/icons/prod/icon.png 644 \
@@ -92,7 +88,7 @@ opencode2-desktop_package() {
 	short_desc+=" - desktop application"
 	pkg_install() {
 		vmove usr/bin/opencode-desktop
-		vmove usr/lib/opencode2-desktop
+		vmove usr/lib/opencode-desktop
 		vmove usr/share/applications
 		vmove usr/share/icons
 		vmove usr/share/metainfo

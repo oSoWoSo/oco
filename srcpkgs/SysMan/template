@@ -1,6 +1,6 @@
 # Template file for 'SysMan'
 pkgname=SysMan
-version=0.025
+version=0.026.2
 revision=1
 build_style=gnu-makefile
 build_helper=go
@@ -12,7 +12,7 @@ maintainer="zenobit <zen@osowoso.org>"
 license="AGPL-3.0-only"
 homepage="https://codeberg.org/oSoWoSo/SysMan"
 distfiles="https://codeberg.org/oSoWoSo/SysMan/archive/v${version}.tar.gz"
-checksum=bf2fd30c487e0da9b88a25a8e534756cdec7c3ab1d6dec66dc99a372439605fe
+checksum=8c4b7beb62411cce8b8f59d258a8e5b2cd701e559b3c8db8f16db3fd5548bfab
 conflicts=SysMan-tui
 
 do_build() {
@@ -27,18 +27,6 @@ do_install() {
 	export PREFIX=/usr
 	export DESTDIR="$DESTDIR/"
 	make install
-}
-
-post_install() {
-	vbin build/infman
-	vbin build/pkgman
-	vbin build/serman
-	vbin build/srcman
-	vbin build/ugsman
-	vbin build/vmsman
-	vbin build/sysman
-	vmkdir usr/share/SysMan
-	vcopy build/lang usr/share/SysMan
 }
 
 post_install() {

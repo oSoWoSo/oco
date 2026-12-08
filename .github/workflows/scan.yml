@@ -20,8 +20,8 @@ permissions:
   contents: read
   issues: write
 concurrency:
-  group: scan-updates
-  cancel-in-progress: false
+  group: package-update
+  queue: max
 
 jobs:
   scan:
@@ -40,12 +40,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.BOT }}
           SCAN_PKG: ${{ inputs.pkg }}
-        run: bash .github/scripts/ci/scan-detect.sh
+        run: bash .github/scripts/scan-detect.sh
       - name: Open issues
-        if: steps.scan.outputs.count != ''
+        if: steps.scan.outputs.count != '' && github.repository == 'oSoWoSo/oco'
         env:
           GH_TOKEN: ${{ secrets.WORKFLOWS }}
-        run: bash .github/scripts/ci/scan-issues.sh
+        run: bash .github/scripts/scan-issues.sh
 
       - name: Summary
-        run: bash .github/scripts/ci/scan-summary.sh
+        run: bash .github/scripts/scan-summary.sh

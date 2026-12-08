@@ -1,6 +1,6 @@
 # Template file for 'lgogdownloader'
 pkgname=lgogdownloader
-version=3.19
+version=3.21
 revision=1
 build_style=cmake
 hostmakedepends="pkg-config"
@@ -10,4 +10,4 @@ maintainer="zenobit <zen@osowoso.org>"
 license="WTFPL"
 homepage="https://github.com/Sude-/lgogdownloader"
 distfiles="https://github.com/Sude-/lgogdownloader/archive/refs/tags/v${version}.tar.gz"
-checksum=96a9ecce87caa5495e3d5c37f2d4ce6bf993ca7de7281a57383be085456eca0f
+checksum=13b0b4212237ef22fae3bee767556c52740a663ddd4cc98716340ab178b87d72

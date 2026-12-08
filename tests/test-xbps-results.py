@@ -18,10 +18,10 @@ def load(name, path):
     return module
 
 
-collector = load("collect_xbps_results", "src/collect-xbps-results.py")
-feed = load("gen_feed", "src/gen-feed.py")
-closer = load("close_update_issues", "src/close-update-issues.py")
-release = load("autobump_release", "src/autobump-release.py")
+collector = load("collect_xbps_results", "tools/build/collect-xbps-results.py")
+feed = load("gen_feed", "tools/website/gen-feed.py")
+closer = load("close_update_issues", "tools/updates/close-update-issues.py")
+release = load("autobump_release", "tools/autobump/autobump-release.py")
 
 
 def make_xbps(path: Path, *, pkgname: str, sourcepkg: str, version: str,
@@ -187,7 +187,7 @@ def test_autobump_merge_commit_message_for_a_batch() -> None:
 def test_release_pr_author_validation() -> None:
     plan = {
         "pr_number": 42,
-        "head_ref": "autobump/target-1.2.3",
+        "head_ref": "autobump/target",
         "head_sha": "a" * 40,
         "base_sha": "b" * 40,
         "packages": "target",
@@ -200,7 +200,7 @@ def test_release_pr_author_validation() -> None:
             "base": {"ref": "OCO", "sha": "b" * 40},
             "head": {
                 "repo": {"full_name": "owner/repo"},
-                "ref": "autobump/target-1.2.3",
+                "ref": "autobump/target",
                 "sha": "a" * 40,
             },
             "user": {"login": author},

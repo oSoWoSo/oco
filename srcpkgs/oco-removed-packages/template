@@ -1,6 +1,6 @@
 # Template file for 'oco-removed-packages'
 pkgname=oco-removed-packages
-version=0.1.20261006
+version=0.1.20261203
 revision=1
 metapackage=yes
 short_desc="Uninstalls packages removed from OCO repository"
@@ -13,6 +13,10 @@ replaces="
  surfer<=7.2.6_1
  tomlplusplus<=3.4.0_1
  tomlplusplus-devel<=3.4.0_1
+ umbriel-git<=0.1.0.20261129_2
+ xdg-desktop-portal-umbriel-git<=0.1.0.20261127_1
+ noctalia-greeter<=1.7.1_2
+ luciole-git<=0.1.0.20261201_1
 "
 
 if [ "$XBPS_TARGET_LIBC" = "musl" ]; then

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Tests for the package-update issue filing logic (src/feedsparser.py).
+"""Tests for the package-update issue filing logic (tools/updates/feedsparser.py).
 
 These cover the pieces that regressed when the autobump whitelist
-(`src/autobump-pkgs`) was replaced by `src/autobump-blacklist`:
+(`src/autobump-pkgs`) was replaced by `config/autobump-blacklist`:
 eligibility now follows `autobump-blacklist.sh` (blacklist + symlink
 aliases) and stale `<!-- autobump:no -->` markers get repaired.
 """
@@ -11,11 +11,12 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location(
-    "feedsparser", ROOT / "src" / "feedsparser.py"
+    "feedsparser", ROOT / "tools" / "updates" / "feedsparser.py"
 )
 fs = None
 _IMPORT_ERR = None
@@ -47,8 +48,8 @@ def make_tree(top: Path, blacklist=(), symlinks=()) -> Path:
         (top / "srcpkgs" / name).symlink_to(
             top / "srcpkgs" / "glaze"
         )
-    (top / "src").mkdir()
-    (top / "src" / "autobump-blacklist").write_text(
+    (top / "config").mkdir()
+    (top / "config" / "autobump-blacklist").write_text(
         "\n".join(blacklist) + "\n",
         encoding="utf-8",
     )
@@ -75,7 +76,7 @@ class BlacklistTests(unittest.TestCase):
             symlinks=(),
         )
         fs.SRC_PKGS = self.top / "srcpkgs"
-        fs.AUTOBUMP_BLACKLIST = self.top / "src" / "autobump-blacklist"
+        fs.AUTOBUMP_BLACKLIST = self.top / "config" / "autobump-blacklist"
 
     def test_blacklist_loaded(self):
         self.assertIn(
@@ -109,7 +110,7 @@ class MarkersTests(unittest.TestCase):
         self.addCleanup(_rmtree, self._tmp)
         self.top = make_tree(self._tmp, blacklist=("glaze",))
         fs.SRC_PKGS = self.top / "srcpkgs"
-        fs.AUTOBUMP_BLACKLIST = self.top / "src" / "autobump-blacklist"
+        fs.AUTOBUMP_BLACKLIST = self.top / "config" / "autobump-blacklist"
         fs.DRY_RUN = False
 
     def test_make_body_head_up_only(self):
@@ -177,6 +178,190 @@ class MarkersTests(unittest.TestCase):
                 issue, "glaze", {"glaze"}
             )
         )
+
+
+def make_pkg_issue(number, version, state="OPEN"):
+    """Issue for the `llama.cpp` template carrying the standard markers."""
+    return {
+        "state": state,
+        "number": number,
+        "body": (
+            "**Package:** `llama.cpp`\n"
+            f"**Upstream version:** `{version}`\n"
+            f"<!-- package-update:llama.cpp -->\n"
+            f"<!-- upstream-version:{version} -->"
+        ),
+        "url": f"https://x/{number}",
+    }
+
+
+class SupersedeIssuesTests(unittest.TestCase):
+    def setUp(self):
+        _skip_if_missing()
+        self._tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(_rmtree, self._tmp)
+        self.top = make_tree(self._tmp)
+        fs.SRC_PKGS = self.top / "srcpkgs"
+        fs.AUTOBUMP_BLACKLIST = self.top / "config" / "autobump-blacklist"
+        fs.DRY_RUN = False
+
+    def test_keeps_one_and_closes_older_as_not_planned(self):
+        """Only the newest open issue survives; older ones are obsolete."""
+        keep = make_pkg_issue(2, "0.9.0")
+        older = make_pkg_issue(1, "0.8.0")
+        calls = []
+
+        def fake_gh(args):
+            calls.append(args)
+            return ""
+
+        fs.run_gh = fake_gh
+        obsolete = fs.supersede_issues(
+            [keep, older],
+            "llama.cpp",
+            keep,
+        )
+
+        self.assertEqual([issue["number"] for issue in obsolete], [1])
+        self.assertEqual(len(calls), 1)
+        close_args = calls[0]
+        self.assertEqual(close_args[0], "issue")
+        self.assertEqual(close_args[1], "close")
+        self.assertIn("1", close_args)
+        self.assertIn("--reason", close_args)
+        self.assertEqual(
+            close_args[close_args.index("--reason") + 1],
+            "not planned",
+        )
+
+    def test_newest_issue_for_template_is_kept_even_when_not_newest_among_open(self):
+        """The caller's keep_issue is preserved regardless of version."""
+        keep = make_pkg_issue(1, "0.8.0")
+        newer = make_pkg_issue(2, "0.9.0")
+        calls = []
+
+        def fake_gh(args):
+            calls.append(args)
+            return ""
+
+        fs.run_gh = fake_gh
+        obsolete = fs.supersede_issues(
+            [keep, newer],
+            "llama.cpp",
+            keep,
+        )
+
+        self.assertEqual([issue["number"] for issue in obsolete], [2])
+        self.assertEqual(len(calls), 1)
+
+    def test_other_templates_and_closed_issues_are_left_alone(self):
+        keep = make_pkg_issue(3, "0.9.0")
+        older = make_pkg_issue(2, "0.8.0")
+        closed = make_pkg_issue(1, "0.7.0", state="CLOSED")
+        other_pkg = {
+            "state": "OPEN",
+            "number": 4,
+            "body": (
+                "**Package:** `glaze`\n"
+                "**Upstream version:** `0.4.0`\n"
+                "<!-- package-update:glaze -->\n"
+                "<!-- upstream-version:0.4.0 -->"
+            ),
+            "url": "https://x/4",
+        }
+        calls = []
+
+        def fake_gh(args):
+            calls.append(args)
+            return ""
+
+        fs.run_gh = fake_gh
+        obsolete = fs.supersede_issues(
+            [keep, older, closed, other_pkg],
+            "llama.cpp",
+            keep,
+        )
+
+        self.assertEqual([issue["number"] for issue in obsolete], [2])
+        self.assertEqual(len(calls), 1)
+        self.assertIn("2", calls[0])
+
+    def test_dry_run_closes_nothing(self):
+        keep = make_pkg_issue(2, "0.9.0")
+        older = make_pkg_issue(1, "0.8.0")
+        fs.DRY_RUN = True
+
+        def fail_gh(_args):
+            raise AssertionError("must not touch GitHub")
+
+        fs.run_gh = fail_gh
+        obsolete = fs.supersede_issues(
+            [keep, older],
+            "llama.cpp",
+            keep,
+        )
+
+        self.assertEqual([issue["number"] for issue in obsolete], [1])
+
+
+class PackIssuesTests(unittest.TestCase):
+    def setUp(self):
+        _skip_if_missing()
+        self.gh = Mock(return_value="https://github.com/test/repo/issues/42\n")
+
+    def publish(self, updates, issues=()):
+        fs.publish_pack_issues("test/repo", "package-update", {"cosmic": updates}, issues, self.gh)
+
+    def test_two_feed_members_open_one_pack_issue(self):
+        packages = ("cosmic-first", "cosmic-second")
+        packs = {"cosmic": ["cosmic-*"]}
+        current = {pkg: {"version": fs.XbpsVersion("1.0")} for pkg in packages}
+        updates = {}
+        for pkg, version in zip(packages, ("2.0", "2.1")):
+            result = {"name": pkg, "version": fs.XbpsVersion(version), "version_text": version}
+            with patch.object(fs, "find_packages_for_feed", return_value=([pkg], False)):
+                fs.process_feed(result, current, {}, [], {}, set(), packs, updates)
+        fs.publish_pack_issues("test/repo", "package-update", updates, [], self.gh)
+        self.assertEqual(self.gh.call_count, 2)  # One create, then one label.
+        create, label = [call.args[0] for call in self.gh.call_args_list]
+        self.assertEqual(create[:6], ["issue", "create", "--repo", "test/repo", "--title", "cosmic"])
+        self.assertIn("<!-- pack-update:cosmic -->", create[-1])
+        self.assertIn("<!-- pack-member:cosmic-first 2.0 -->", create[-1])
+        self.assertIn("<!-- pack-member:cosmic-second 2.1 -->", create[-1])
+        self.assertEqual(label[-2:], ["--add-label", "package-update"])
+
+    def test_open_pack_issue_is_reused_for_new_members_or_versions(self):
+        issue = make_issue("<!-- pack-update:cosmic -->\n<!-- pack-member:cosmic-first 2.0 -->")
+        self.publish({"cosmic-second": "2.1", "cosmic-first": "1.9"}, [issue])
+        self.gh.assert_called_once()
+        args = self.gh.call_args.args[0]
+        self.assertEqual(args[:4], ["api", "repos/test/repo/issues/1", "--method", "PATCH"])
+        self.assertIn("<!-- pack-member:cosmic-first 2.0 -->", args[-1])
+        self.assertIn("<!-- pack-member:cosmic-second 2.1 -->", args[-1])
+
+    def test_same_or_older_versions_do_not_edit_or_reopen_a_pack_issue(self):
+        for state in ("OPEN", "CLOSED"):
+            issue = make_issue("<!-- pack-update:cosmic -->\n<!-- pack-member:cosmic-first 2.0 -->")
+            issue["state"] = state
+            self.publish({"cosmic-first": "2.0"}, [issue])
+            self.publish({"cosmic-first": "1.0"}, [issue])
+            self.gh.assert_not_called()
+        self.publish({"cosmic-first": "2.1"}, [issue])
+        self.assertEqual(self.gh.call_args_list[0].args[0][:2], ["issue", "create"])
+
+    def test_closer_requires_all_members_and_at_least_one_relevant_build(self):
+        spec = importlib.util.spec_from_file_location(
+            "close_issues", ROOT / "tools/updates/close-update-issues.py")
+        closer = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(closer)
+        requests = {"cosmic-first": "2.0", "cosmic-second": "2.1"}
+        built = {"cosmic-first": {"2.1"}}
+        self.assertIsNone(closer.pack_close_reason(requests, {"cosmic-second": "2.0"}, built, {}))
+        self.assertIsNone(closer.pack_close_reason(requests, {"cosmic-second": "2.1"}, built,
+                                                  {"cosmic-second": {"2.1"}}))
+        self.assertIsNone(closer.pack_close_reason(requests, requests, {}, {}))
+        self.assertEqual(closer.pack_close_reason(requests, {"cosmic-second": "2.1"}, built, {}),
+                         "built all requested updates")
 
 
 if __name__ == "__main__":

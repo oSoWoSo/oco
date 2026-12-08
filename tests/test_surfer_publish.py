@@ -3,12 +3,14 @@
 
 import importlib.util
 import json
+import os
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("surfer_publish", ROOT / "src/surfer-publish.py")
+spec = importlib.util.spec_from_file_location("surfer_publish", ROOT / "tools/repository/surfer-publish.py")
 validator = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(validator)
 
@@ -112,6 +114,150 @@ class PublicationRequestTests(unittest.TestCase):
     def test_symlink_payload_is_rejected(self):
         (self.root / "link").symlink_to(self.root / "manifest.json")
         self.invalid()
+
+
+class PublicationCreationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name) / "surfer-publication"
+
+    def create(self, **kwargs):
+        return validator.create(self.root, "production", "a" * 40, "123", **kwargs)
+
+    def script(self, name, **env):
+        result = subprocess.run(["bash", str(ROOT / ".github/scripts" / name)],
+                                cwd=ROOT, env=dict(os.environ, RUNNER_TEMP=self.temp.name, **env),
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return json.loads((self.root / "manifest.json").read_text())
+
+    def test_metadata_only_and_automatic_cleanup(self):
+        manifest = self.create(update_main_index=True)
+        self.assertTrue(manifest["update_main_index"])
+        self.assertEqual(manifest["package_arches"], [])
+        manifest = self.create()
+        self.assertFalse(manifest["update_main_index"])
+
+    def test_payloads_are_discovered_and_validated(self):
+        packages = self.root / "packages/x86_64"
+        packages.mkdir(parents=True)
+        (packages / "fixture-1_1.x86_64.xbps").write_bytes(b"binary")
+        results = self.root / "results"
+        results.mkdir()
+        (results / "x86_64.tsv").write_text("fixture\t1\tok\n")
+        manifest = self.create(update_feed=True, update_arch_pages=True)
+        self.assertEqual(manifest["package_arches"], ["x86_64"])
+        self.assertEqual(manifest["result_arches"], ["x86_64"])
+        self.assertEqual(validator.validate(self.root, "production"), manifest)
+
+    def test_invalid_requests_fail_at_creation(self):
+        for kwargs in ({"purge_packages": ["../escape"]}, {"update_feed": True}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(validator.RequestError):
+                self.create(**kwargs)
+
+    def test_purge_list_is_updated_and_cleared(self):
+        self.create(purge_packages=["one", "two"])
+        self.assertEqual((self.root / "purge-packages.txt").read_text(), "one\ntwo\n")
+        self.create()
+        self.assertFalse((self.root / "purge-packages.txt").exists())
+
+    def test_cleanup_accepts_empty_production_prefix_and_empty_package_list(self):
+        manifest = self.script("cleanup-request.sh", PREFIX="", SHA="a" * 40,
+                               RUN_ID="123", PACKAGES="")
+        self.assertEqual(manifest["destination"], "production")
+        self.assertEqual(manifest["purge_packages"], [])
+
+    def test_removal_only_build_does_not_request_a_feed_update(self):
+        manifest = self.script("build-publication.sh", DESTINATION="production",
+                               SOURCE_SHA="a" * 40, SOURCE_RUN_ID="123", REMOVED="old")
+        self.assertFalse(manifest["update_feed"])
+        self.assertTrue(manifest["update_arch_pages"])
+        self.assertEqual(manifest["purge_packages"], ["old"])
+
+    def test_build_packages_and_results_are_assembled_for_testing(self):
+        incoming = Path(self.temp.name) / "incoming"
+        packages = incoming / "build-packages-x86_64"
+        packages.mkdir(parents=True)
+        (packages / "fixture-1_1.x86_64.xbps").write_bytes(b"binary")
+        results = incoming / "build-results-x86_64"
+        results.mkdir()
+        (results / "results.tsv").write_text("fixture\t1\tok\n")
+        manifest = self.script("build-publication.sh", DESTINATION="testing",
+                               SOURCE_SHA="a" * 40, SOURCE_RUN_ID="123", REMOVED="")
+        self.assertEqual(manifest["package_arches"], ["x86_64"])
+        self.assertTrue(manifest["update_feed"])
+        self.assertTrue(manifest["update_main_index"])
+        self.assertEqual(validator.validate(self.root, "testing"), manifest)
+
+
+class MetadataPublicationTests(unittest.TestCase):
+    def git(self, *args, cwd=None):
+        return subprocess.check_output(
+            ["git", *args], cwd=cwd or self.repo, text=True, stderr=subprocess.STDOUT
+        ).strip()
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.repo = self.root / "request"
+        self.repo.mkdir()
+        tool = self.repo / "tools/repository/surfer-publish.py"
+        tool.parent.mkdir(parents=True)
+        tool.write_bytes((ROOT / "tools/repository/surfer-publish.py").read_bytes())
+        (self.repo / ".gitignore").write_text("# Start of templates list\n!/srcpkgs/old\n")
+        self.git("init", "-q")
+        self.git("config", "user.name", "Test")
+        self.git("config", "user.email", "test@example.org")
+        self.git("add", ".")
+        self.git("commit", "-qm", "source")
+        self.source_sha = self.git("rev-parse", "HEAD")
+        self.remote = self.root / "remote.git"
+        self.git("clone", "--bare", str(self.repo), str(self.remote))
+
+    def request(self, *, dirty, output_file=True):
+        if dirty:
+            (self.repo / ".gitignore").write_text("# Start of templates list\n")
+        env = dict(os.environ, RUNNER_TEMP=str(self.root), RUN_ID="123")
+        env.pop("GITHUB_OUTPUT", None)
+        if output_file:
+            env["GITHUB_OUTPUT"] = str(self.root / "outputs")
+        result = subprocess.run(
+            ["bash", str(ROOT / ".github/scripts/update-metadata.sh")],
+            cwd=self.repo, env=env, text=True, capture_output=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        manifest = json.loads((self.root / "surfer-publication/manifest.json").read_text())
+        # The independent publication job must be able to fetch the manifest's
+        # source from the remote, not just find it in the request job's objects.
+        checkout = self.root / "publish"
+        checkout.mkdir()
+        self.git("init", "-q", cwd=checkout)
+        fetched = subprocess.run(
+            ["git", "fetch", "--depth=1", str(self.remote), manifest["source_sha"]],
+            cwd=checkout, text=True, capture_output=True,
+        )
+        self.assertEqual(fetched.returncode, 0, fetched.stdout + fetched.stderr)
+        self.assertEqual(manifest["source_sha"], self.source_sha)
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.source_sha)
+        self.assertEqual(manifest["source_run_id"], "123")
+        self.assertTrue(manifest["update_main_index"])
+        self.assertEqual(manifest["package_arches"], [])
+        self.assertEqual(self.git("diff", "--cached", "--name-only"), "")
+        if output_file:
+            self.assertEqual((self.root / "outputs").read_text(), f"source_sha={self.source_sha}\n")
+        else:
+            self.assertIn(f"source_sha={self.source_sha}\n", result.stdout)
+
+    def test_dirty_generated_metadata_keeps_a_fetchable_source(self):
+        self.request(dirty=True)
+        self.assertEqual(
+            (self.repo / ".gitignore").read_text(), "# Start of templates list\n"
+        )
+
+    def test_clean_metadata_keeps_a_fetchable_source_without_output_file(self):
+        self.request(dirty=False, output_file=False)
 
 
 if __name__ == "__main__":

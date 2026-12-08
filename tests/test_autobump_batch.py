@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location(
-    "autobump_batch", ROOT / ".github/scripts/autobump-batch.py"
+    "autobump_batch", ROOT / "tools/autobump/autobump-batch.py"
 )
 batch = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(batch)
@@ -33,22 +33,21 @@ class BatchPlanTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        (self.tmp / "src").mkdir()
-        (self.tmp / ".github" / "scripts").mkdir(parents=True)
-        for script in ("autobump-batch.py", "bump-template.sh", "bump-revision.sh",
-                       "detect-update.sh"):
-            shutil.copy(ROOT / ".github" / "scripts" / script,
-                        self.tmp / ".github" / "scripts" / script)
+        (self.tmp / "config").mkdir()
+        shutil.copytree(ROOT / "tools/autobump", self.tmp / "tools/autobump")
+        (self.tmp / "tools/updates").mkdir(parents=True)
+        shutil.copy(ROOT / "tools/updates/detect-update.sh",
+                    self.tmp / "tools/updates/detect-update.sh")
 
     def build_repo(self, templates: dict, blacklist: list[str] | None = None) -> None:
         for name, body in templates.items():
             write_template(self.tmp, name, body)
-        (self.tmp / "src" / "autobump-blacklist").write_text(
+        (self.tmp / "config" / "autobump-blacklist").write_text(
             "\n".join(blacklist or []) + "\n", encoding="utf-8")
 
     def fake_detector(self, updates: dict) -> None:
         """Replace detect-update.sh with a script that reports fixed versions."""
-        script = self.tmp / ".github" / "scripts" / "detect-update.sh"
+        script = self.tmp / "tools" / "updates" / "detect-update.sh"
         script.write_text(
             "#!/bin/sh\n"
             'pkg="$1"\n'
@@ -73,8 +72,19 @@ class BatchPlanTests(unittest.TestCase):
 
 
     def configure_pack(self, *packages: str) -> None:
-        (self.tmp / ".github" / "autobump-packs.tsv").write_text(
+        (self.tmp / "config" / "autobump-packs.tsv").write_text(
             "".join(f"test\t{package}\n" for package in packages), encoding="utf-8")
+
+    def test_overlapping_pack_members_plan_the_same_canonical_batch(self):
+        self.build_repo({name: f"pkgname={name}\nversion=1.0\nrevision=1\n"
+                         for name in ("alpha", "beta", "gamma")})
+        (self.tmp / "config" / "autobump-packs.tsv").write_text(
+            "full\talpha\nfull\tb*\nsubset\tbeta\nsubset\tgamma\n", encoding="utf-8")
+        self.fake_detector({"alpha": "1.1", "beta": "2.0", "gamma": "3.0"})
+        alpha = self.plan("alpha")
+        beta = self.plan("beta")
+        self.assertEqual(alpha, beta)
+        self.assertEqual({row[:2] for row in alpha[0]}, {("alpha", "1.1"), ("beta", "2.0")})
 
     def test_ungrouped_target_skips_dependency_resolver(self):
         self.build_repo({
@@ -111,7 +121,7 @@ class BatchPlanTests(unittest.TestCase):
         self.assertEqual(
             {package: kind for package, _version, kind, _order in rows},
             {"alpha": "version", "broken": "revision", "consumer": "revision"})
-        manifest = (self.tmp / ".github" / "autobump-dependencies.tsv").read_text()
+        manifest = (self.tmp / "config" / "autobump-dependencies.tsv").read_text()
         self.assertIn("broken\t", manifest)
         self.assertIn("alpha\n", manifest)
         self.assertTrue(any("broken" in str(call) for call in stderr.write.call_args_list))
@@ -151,11 +161,11 @@ class BatchPlanTests(unittest.TestCase):
     def test_manifest_rejects_duplicate_rows(self):
         self.build_repo({"alpha": "pkgname=alpha\nversion=1.0\nrevision=1\n"})
         self.configure_pack("alpha")
-        manifest = self.tmp / ".github" / "autobump-dependencies.tsv"
+        manifest = self.tmp / "config" / "autobump-dependencies.tsv"
         digest = batch.hashlib.sha256(
             (self.tmp / "srcpkgs/alpha/template").read_bytes()).hexdigest()
         manifest.write_text(
-            f"# autobump-dependencies-v1\nalpha\t{digest}\t\nalpha\t{digest}\t\n")
+            f"# name\thash\tdependants\nalpha\t{digest}\t\nalpha\t{digest}\t\n")
         self.fake_detector({})
         with self.assertRaisesRegex(ValueError, "duplicate dependency manifest"):
             self.plan("alpha")
@@ -200,7 +210,7 @@ class BatchPlanTests(unittest.TestCase):
         self.assertEqual(graph["user"], {"real"})
         cached_graph = repository.cached_dependencies()
         self.assertEqual(cached_graph["user"], {"real"})
-        manifest_row = (self.tmp / ".github" / "autobump-dependencies.tsv").read_text()
+        manifest_row = (self.tmp / "config" / "autobump-dependencies.tsv").read_text()
         manifest_rows = [
             line.split("\t") for line in manifest_row.splitlines()[1:]
         ]
@@ -251,7 +261,7 @@ class BatchPlanTests(unittest.TestCase):
             "consumer": "pkgname=consumer\nversion=1.0\nrevision=1\n",
             "unrelated": "pkgname=unrelated\nversion=1.0\nrevision=1\n",
         })
-        (self.tmp / ".github" / "autobump-packs.tsv").write_text(
+        (self.tmp / "config" / "autobump-packs.tsv").write_text(
             "sonic\tsonic-*\n", encoding="utf-8")
         resolver = self.tmp / "xbps-src"
         resolver.write_text(
@@ -391,11 +401,8 @@ class BatchApplyTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        (self.tmp / "src").mkdir()
-        (self.tmp / ".github" / "scripts").mkdir(parents=True)
-        for script in ("autobump-batch.py", "bump-template.sh", "bump-revision.sh"):
-            shutil.copy(ROOT / ".github" / "scripts" / script,
-                        self.tmp / ".github" / "scripts" / script)
+        (self.tmp / "config").mkdir()
+        shutil.copytree(ROOT / "tools/autobump", self.tmp / "tools/autobump")
 
     def test_revision_bump_leaves_version_and_checksum_alone(self):
         template = write_template(self.tmp, "consumer", (
@@ -424,7 +431,7 @@ class BatchApplyTests(unittest.TestCase):
                        "pkgname=alpha\nversion=1.0\nrevision=1\n")
         write_template(self.tmp, "consumer",
                        "pkgname=consumer\nversion=1.0\nrevision=1\ndepends=\"alpha\"\n")
-        (self.tmp / "src" / "autobump-blacklist").write_text("# none\n", encoding="utf-8")
+        (self.tmp / "config" / "autobump-blacklist").write_text("# none\n", encoding="utf-8")
 
         rows = [("alpha", "1.1", "version", 0), ("consumer", "", "revision", 1)]
         plan_file = self.tmp / "plan.tsv"
@@ -447,7 +454,7 @@ class HelperTests(unittest.TestCase):
             write_template(root, "consumer",
                            "pkgname=consumer\nversion=1.0\nrevision=7\n")
             result = subprocess.run(
-                ["bash", str(ROOT / ".github/scripts/bump-revision.sh"), "consumer", str(root)],
+                ["bash", str(ROOT / "tools/autobump/bump-revision.sh"), "consumer", str(root)],
                 check=False, capture_output=True, text=True,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -457,7 +464,7 @@ class HelperTests(unittest.TestCase):
     def test_bump_revision_refuses_a_missing_template(self):
         with tempfile.TemporaryDirectory() as tmp:
             result = subprocess.run(
-                ["bash", str(ROOT / ".github/scripts/bump-revision.sh"), "ghost", tmp],
+                ["bash", str(ROOT / "tools/autobump/bump-revision.sh"), "ghost", tmp],
                 check=False, capture_output=True, text=True,
             )
             self.assertEqual(result.returncode, 2)
@@ -476,7 +483,7 @@ class HelperTests(unittest.TestCase):
             # accept the third argument and fail on the download, not on
             # the usage line.
             result = subprocess.run(
-                ["bash", str(ROOT / ".github/scripts/bump-template.sh"),
+                ["bash", str(ROOT / "tools/autobump/bump-template.sh"),
                  "demo", "1.1", str(root)],
                 check=False, capture_output=True, text=True,
             )
@@ -494,13 +501,47 @@ class HelperTests(unittest.TestCase):
                 "skip_extraction=yes\n"
             ))
             result = subprocess.run(
-                ["bash", str(ROOT / ".github/scripts/bump-template.sh"),
+                ["bash", str(ROOT / "tools/autobump/bump-template.sh"),
                  "desktop", "1.1", str(root)],
                 check=False, capture_output=True, text=True,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue(result.stdout.strip().endswith("desktop 1.1"))
             self.assertIn("version=1.1", template.read_text(encoding="utf-8"))
+
+    def test_bump_template_expands_distfiles_with_vopt_if(self):
+        # Regression: bump-template.sh sources the template to expand
+        # $distfiles. build-option helpers like vopt_if only exist inside
+        # xbps-src, so an undefined vopt_if made the process-substitution
+        # subshell exit under the inherited set -e before printing the
+        # distfiles; the template was then treated as a source-less
+        # metapackage and the bump failed with "checksum but no distfiles"
+        # (cliamp 2.4.1 autobump, run 43312173893).
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            template = write_template(root, "demo", (
+                "pkgname=demo\n"
+                "version=1.0\n"
+                "revision=1\n"
+                'depends="$(vopt_if yt yt-dlp) $(vopt_if ff ffmpeg6)"\n'
+                "build_options=\"yt ff\"\n"
+                'distfiles="https://example.com/demo-${version}.tar.gz"\n'
+                "checksum=0000\n"
+            ))
+            # The download cannot happen offline, but the distfile expansion
+            # must reach the fetch stage (then fail with rc 2), not die on
+            # the stale vopt_if before parsing $distfiles.
+            result = subprocess.run(
+                ["bash", str(ROOT / "tools/autobump/bump-template.sh"),
+                 "demo", "1.1", str(root)],
+                check=False, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("fetching https://example.com/demo-1.1.tar.gz",
+                          result.stderr)
+            self.assertNotIn("checksum but no distfiles", result.stderr)
+            # A failed download must leave the template untouched.
+            self.assertIn("version=1.0", template.read_text(encoding="utf-8"))
 
     def test_build_order_matches_xbps_bulk_sortdeps(self):
         """The planner's order must equal xbps-src's sort-dependencies.

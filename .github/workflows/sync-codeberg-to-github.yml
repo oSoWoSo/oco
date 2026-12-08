@@ -18,6 +18,7 @@ concurrency:
 jobs:
   sync:
     name: Sync OCO from Codeberg
+    if: github.repository == 'oSoWoSo/oco'
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -41,7 +42,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: OCO
-          fetch-depth: 1
+          fetch-depth: 0
           # We push with the BOT token explicitly; keep it out of the checkout.
           persist-credentials: false
 
@@ -61,7 +62,7 @@ jobs:
           git fetch origin +refs/heads/OCO:refs/remotes/origin/OCO
 
           if [[ "${FORCE:-}" != "true" ]]; then
-            # A GitHub-originated push that reached Codeberg via toCB.yml is
+            # A GitHub-originated push that reached Codeberg via sync.yml is
             # already present here; do nothing.
             if git merge-base --is-ancestor "$codeberg_head" origin/OCO; then
               echo "Codeberg OCO is already up to date on GitHub; nothing to do."

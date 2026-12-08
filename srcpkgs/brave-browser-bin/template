@@ -1,6 +1,6 @@
 # Template file for 'brave-browser-bin'
 pkgname=brave-browser-bin
-version=1.99.55
+version=1.100.62
 revision=1
 archs="x86_64 aarch64"
 hostmakedepends="unzip"
@@ -14,10 +14,10 @@ distfiles="https://github.com/brave/brave-browser/releases/download/v${version}/
  https://github.com/brave/brave-browser/releases/download/v${version}/brave-browser-${version}-linux-arm64.zip
  https://github.com/brave/brave-browser/releases/download/v${version}/brave-origin-${version}-linux-amd64.zip
  https://github.com/brave/brave-browser/releases/download/v${version}/brave-origin-${version}-linux-arm64.zip"
-checksum="ace5409dfb5a6238e3c09576fab56ef76d31e00ed6d62f10d0b41685ab3fe200
- 1b542c83474770a94606e03e4a57536d586b905a22861a3440095729f388e7fc
- 9d0e39e4020bfdf7aafc51308017d440ec009f8f3bbd91b67876b0d65a55505d
- 6000e3cbc78ef4a1683d59c2b2a1d8d58749aabb288e0c083f29241971f1a31d"
+checksum="8d6af65f564ab5af1570565ed0023714337dba8754ca7b19e2033b2925c04fe8
+ 20b493cccd9ba62796d82abe0a59f762d6c9799d1319f91ad0dc94e762e34e5b
+ 4c0ec8167b4f749cf3dffea6fe078e887824ee32a9afb7b4854b972ef7549ffc
+ 65aef0e97ce411289cdf35f57bd65213fe93279f7cdc1be78c73d7dbaebbc670"
 replaces="brave-browser-arm-bin>=0"
 skip_extraction=yes
 nostrip=yes
@@ -131,6 +131,8 @@ do_install() {
 
 brave-origin-bin_package() {
 	short_desc+=" - minimalist version"
+	depends="desktop-file-utils hicolor-icon-theme hwids xdg-utils"
+	noshlibprovides=yes
 	pkg_install() {
 		vmove opt/brave-origin
 		for size in 16 24 32 48 64 128 256; do

@@ -1,7 +1,7 @@
 # Template file for 'notesnook'
 pkgname=notesnook
-version=3.4.10
-revision=2
+version=3.4.14
+revision=1
 archs="x86_64* aarch64*"
 hostmakedepends="nodejs python3 git yarn"
 short_desc="End-to-end encrypted note taking alternative to Evernote"
@@ -9,7 +9,7 @@ maintainer="zenobit <zen@osowoso.org>"
 license="GPL-3.0-or-later"
 homepage="https://github.com/streetwriters/notesnook"
 distfiles="https://github.com/streetwriters/notesnook/archive/refs/tags/v${version}.tar.gz"
-checksum=e69318868f9426780af99e38c6d2ca4a4d71f1dc532db1dbcbabec63a86b1a73
+checksum=ec4fd8a30a4b701226d961448d8b71a20217c716263d6a629307682187836e66
 if [ "$XBPS_TARGET_MACHINE" = "aarch64-musl" ]; then
 	noverifyrdeps=yes
 	depends="gcompat libX11 libXcomposite libXdamage libXext libXfixes libXrandr

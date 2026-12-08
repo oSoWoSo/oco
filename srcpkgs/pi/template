@@ -1,17 +1,17 @@
 # Template file for 'pi'
 pkgname=pi
-version=1.5.2
+version=1.8.0
 revision=1
 hostmakedepends="nodejs jq"
-depends="nodejs"
+depends="nodejs fd ripgrep"
 short_desc="AI agent toolkit: unified LLM API, agent loop, TUI, coding agent CLI"
 maintainer="zenobit <zen@osowoso.org>"
 license="MIT"
 homepage="https://github.com/earendil-works/pi"
 distfiles="https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-${version}.tgz
  https://raw.githubusercontent.com/earendil-works/pi/v${version}/LICENSE"
-checksum="691bde186273b457d9d1c41d0fd47b57853b5e85ded1add1a1f6b78e66c261f4
- 0457f5bcec3b3b211605dfb5d1a49042fd638f3686a410fe099c24a25af13c48"
+checksum="32b0ba6dc151a4ca3ef46384e7a62835df5a785f74f81ba0cf11d7be2a5db6bc
+ 4780a6e9d4b2213784027092b8f305d49059728495fab1ddb93f3c6fb8b283c7"
 skip_extraction="LICENSE"
 nostrip_files="esbuild linux-platform-x11.node"
 
@@ -67,7 +67,8 @@ do_install() {
 	vcopy examples "${_libdir}"
 	vcopy node_modules "${_libdir}"
 	vinstall package.json 644 "${_libdir}"
-	vbin "${FILESDIR}/pi"
+	# Conflicts with cln over /usr/bin/pi (so renamed)
+	vbin "${FILESDIR}/pi-agent"
 }
 
 post_install() {

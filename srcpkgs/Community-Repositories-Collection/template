@@ -1,12 +1,22 @@
 # Template file for 'Community-Repositories-Collection'
 pkgname=Community-Repositories-Collection
 version=1
-revision=11
+revision=12
 metapackage=yes
 short_desc="CRC: Collection of community repositories"
 maintainer="zenobit <zen@osowoso.org>"
 license="Public Domain"
 homepage="https://repo.osowoso.org"
+
+CRC-akira_package() {
+	archs="x86_64"
+	short_desc="${short_desc} - Akira Linux repository"
+	homepage="https://github.com/akira-linux/akira-packages"
+	pkg_install() {
+		vmkdir etc/xbps.d
+		echo "repository=https://repo.akiralinux.org/current" > ${PKGDESTDIR}/etc/xbps.d/20-CRC-akira.conf
+	}
+}
 
 CRC-black-hole_package() {
 	archs="x86_64*"
@@ -235,16 +245,6 @@ CRC-voiders_package() {
 		vmkdir etc/xbps.d
 		echo "repository=https://repo.voiders.dev" > \
 			${PKGDESTDIR}/etc/xbps.d/20-CRC-voiders.conf
-	}
-}
-
-CRC-vostock_package() {
-	archs="x86_64"
-	short_desc="${short_desc} - Vostock Linux repository"
-	homepage="https://github.com/vostoklinux/vostok-packages"
-	pkg_install() {
-		vmkdir etc/xbps.d
-		echo "repository=https://repo.vostoklinux.org/current" > ${PKGDESTDIR}/etc/xbps.d/20-CRC-vostock.conf
 	}
 }
 

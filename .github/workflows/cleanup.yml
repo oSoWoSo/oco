@@ -32,6 +32,7 @@ permissions:
 
 jobs:
   request:
+    if: github.repository == 'oSoWoSo/oco'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -45,7 +46,7 @@ jobs:
         if: inputs.repository_prefix == '' && github.ref != 'refs/heads/OCO'
         env:
           REF: ${{ github.ref }}
-        run: bash .github/scripts/ci/guard-oco-ref.sh
+        run: bash .github/scripts/guard-oco-ref.sh
 
       - name: Create cleanup request
         env:
@@ -54,7 +55,7 @@ jobs:
           SHA: ${{ github.sha }}
           RUN_ID: ${{ github.run_id }}
           RUNNER_TEMP: ${{ runner.temp }}
-        run: bash .github/scripts/ci/cleanup-request.sh
+        run: bash .github/scripts/cleanup-request.sh
 
 
       - uses: actions/upload-artifact@v7
@@ -66,8 +67,13 @@ jobs:
 
   publish:
     needs: request
+    if: github.repository == 'oSoWoSo/oco'
     uses: ./.github/workflows/write-surfer.yml
     with:
       destination: ${{ inputs.repository_prefix == 'testing' && 'testing' || 'production' }}
       artifact_name: surfer-publication
+      # The testing channel's canonical template set lives on the testing
+      # branch; this workflow checks out the default branch, so pruning there
+      # would strip every testing-only package. Purge exactly what was named.
+      skip_prune: ${{ inputs.repository_prefix == 'testing' }}
     secrets: inherit

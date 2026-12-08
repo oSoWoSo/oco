@@ -98,7 +98,12 @@ elif [ "$EVENT_NAME" = "push" ] || [ "$EVENT_NAME" = "pull_request" ]; then
 				fi
 			fi
 		else
-			BASE_SHA="$ZERO_SHA"
+			BASE_SHA="$PUSH_BEFORE"
+			if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "$ZERO_SHA" ]; then
+				BASE_SHA="$ZERO_SHA"
+			elif ! git cat-file -e "$BASE_SHA" 2>/dev/null; then
+				git fetch --no-tags origin "$BASE_SHA" >/dev/null 2>&1 || true
+			fi
 		fi
 	fi
 	echo "DEBUG: BASE_SHA=$BASE_SHA"
@@ -133,11 +138,21 @@ elif [ "$EVENT_NAME" = "push" ] || [ "$EVENT_NAME" = "pull_request" ]; then
 	else
 		_diff=$(git diff --name-status "$BASE_SHA" "$HEAD_SHA" -- 'srcpkgs/*')
 		packages=$(printf '%s\n' "$_diff" |
-			awk '$1 ~ /^[ACMR]/ { if (substr($1,1,1)=="R") print $3; else print $2 }' |
-			cut -d/ -f2 | sort -u | tr '\n' ' ' | sed 's/ $//')
+			awk '$1 ~ /^[ACDMR]/ { print $2; if ($1 ~ /^[CR]/) print $3 }' |
+			cut -d/ -f2 | sort -u |
+			while IFS= read -r _pkg; do
+				[ -n "$_pkg" ] || continue
+				# Deleted patches still change a surviving package, but a
+				# removed package itself must not become a build target.
+				[ ! -d "srcpkgs/$_pkg" ] || printf '%s\n' "$_pkg"
+			done | tr '\n' ' ' | sed 's/ $//')
 		removed=$(printf '%s\n' "$_diff" |
 			awk '$1=="D"{print $2} $1~/^R/{print $2}' |
-			cut -d/ -f2 | sort -u | tr '\n' ' ' | sed 's/ $//')
+			cut -d/ -f2 | sort -u |
+			while IFS= read -r _pkg; do
+				[ -z "$_pkg" ] && continue
+				[ -d "srcpkgs/$_pkg" ] || printf '%s\n' "$_pkg"
+			done | tr '\n' ' ' | sed 's/ $//')
 	fi
 else
 	packages=$(all_packages)

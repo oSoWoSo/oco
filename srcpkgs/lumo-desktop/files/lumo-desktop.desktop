@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Lumo
+GenericName=AI Assistant
+Comment=Lumo: your private assistant
+Exec=lumo-desktop %u
+Icon=me.proton.lumo-app
+Terminal=false
+Categories=Network;Utility;
+MimeType=x-scheme-handler/proton-lumo;
+StartupWMClass=Lumo-desktop

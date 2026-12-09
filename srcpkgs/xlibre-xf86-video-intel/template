@@ -2,7 +2,7 @@
 pkgname=xlibre-xf86-video-intel
 _pkgname=xf86-video-intel
 version=25.0.3
-revision=1
+revision=2
 archs="i686* x86_64*"
 build_style=gnu-configure
 configure_args="--with-default-dri=3 --libexecdir=/usr/lib"

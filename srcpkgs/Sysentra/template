@@ -1,6 +1,6 @@
 # Template file for 'Sysentra'
 pkgname=Sysentra
-version=0.6.0
+version=0.6.2
 revision=1
 build_style=go
 go_import_path="sysentra"
@@ -13,7 +13,7 @@ maintainer="zenobit <zen@osowoso.org>"
 license="BSD-2-Clause"
 homepage="https://github.com/nerdyslacker/Sysentra"
 distfiles="https://github.com/nerdyslacker/Sysentra/archive/refs/tags/v${version}.tar.gz"
-checksum=636f345c30d59e85a9a0096c9dd5bb490536e3bf402392be3aa18504e7656049
+checksum=594ec19776d1a8da8429a311ac280a9011bf939863779bb0be89aad6866598be
 
 pre_build() {
 	npm --prefix frontend ci

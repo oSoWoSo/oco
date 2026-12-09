@@ -1,6 +1,6 @@
 # Template file for 'opencode2'
 pkgname=opencode2
-version=2.4.6
+version=2.5.0
 revision=1
 archs="x86_64 aarch64"
 hostmakedepends="bun nodejs python3 git tar"
@@ -13,7 +13,7 @@ maintainer="zenobit <zen@osowoso.org>"
 license="MIT"
 homepage="https://github.com/anomalyco/opencode"
 distfiles="https://github.com/anomalyco/opencode/archive/refs/tags/v${version}.tar.gz"
-checksum=8a668bac150f92ded63132800a3e6a93254b85dc9f1b4154406fe927553960a9
+checksum=db0a2058e44a694dad241f471f0bbd32944f690b5fd56fe02ea1718c8e8c9adf
 nostrip_files="/usr/bin/opencode /usr/lib/opencode-desktop/*"
 nopie_files="/usr/bin/opencode /usr/lib/opencode-desktop/*"
 noshlibprovides=yes

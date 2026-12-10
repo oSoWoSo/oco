@@ -1,6 +1,6 @@
 # Template file for 'kxbps'
 pkgname=kxbps
-version=0.13.0
+version=0.14.1
 revision=1
 build_style=cargo
 build_helper="qmake6"
@@ -9,12 +9,13 @@ makedepends="qt6-base-devel qt6-declarative-devel kf6-kirigami-devel
  kf6-ki18n-devel kf6-kstatusnotifieritem-devel"
 depends="kf6-kirigami kf6-kstatusnotifieritem kf6-qqc2-desktop-style
  kf6-sonnet polkit qt6-svg xbps"
+checkdepends="git python3 reuse pkgconf libzstd-devel"
 short_desc="Native KDE Plasma front end for the xbps package manager"
 maintainer="zenobit <zen@osowoso.org>"
 license="GPL-3.0-or-later"
 homepage="https://github.com/Khame/kxbps"
 distfiles="https://github.com/Khame/kxbps/archive/refs/tags/v${version}.tar.gz"
-checksum=3c237e69f67a8e3c4c054a41c9756578ae4e34da68754cdcbdfe4fcbdadc7b0a
+checksum=495404cf169b1c71b48c292f9b87e664fbdddc40b8086dbfd9e26c1b0ebca6ae
 
 pre_patch() {
 	mkdir -p .cargo

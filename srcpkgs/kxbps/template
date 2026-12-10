@@ -9,7 +9,7 @@ makedepends="qt6-base-devel qt6-declarative-devel kf6-kirigami-devel
  kf6-ki18n-devel kf6-kstatusnotifieritem-devel"
 depends="kf6-kirigami kf6-kstatusnotifieritem kf6-qqc2-desktop-style
  kf6-sonnet polkit qt6-svg xbps"
-checkdepends="git python3 reuse pkgconf libzstd-devel"
+checkdepends="git python3 reuse pkgconf libzstd-devel kf6-qqc2-desktop-style"
 short_desc="Native KDE Plasma front end for the xbps package manager"
 maintainer="zenobit <zen@osowoso.org>"
 license="GPL-3.0-or-later"

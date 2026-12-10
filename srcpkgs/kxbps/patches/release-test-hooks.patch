@@ -1,0 +1,140 @@
+Release test hooks
+
+Backport of the post-0.14.1 fix: the instance hooks were compiled out in
+release, and do_check builds --release, so five instance tests failed.
+
+diff --git a/kxbps-qt/src/lib.rs b/kxbps-qt/src/lib.rs
+index 0cf85b7..ad56762 100644
+--- a/kxbps-qt/src/lib.rs
++++ b/kxbps-qt/src/lib.rs
+@@ -397,19 +397,42 @@ pub enum Ownership {
+     Failed,
+ }
+ 
++/// Test hooks stay compiled in; they act in debug builds and when
++/// `KXBPS_TEST_HOOKS` is set, so the release check stage can run them.
++fn hooks_enabled(debug: bool, flag: Option<&std::ffi::OsStr>) -> bool {
++    debug || flag.is_some()
++}
++
++fn test_hooks() -> bool {
++    hooks_enabled(
++        cfg!(debug_assertions),
++        std::env::var_os("KXBPS_TEST_HOOKS").as_deref(),
++    )
++}
++
++#[cfg(test)]
++mod hook_gate {
++    use super::hooks_enabled;
++    use std::ffi::OsStr;
++
++    #[test]
++    fn release_hooks_need_the_flag() {
++        assert!(hooks_enabled(true, None));
++        assert!(!hooks_enabled(false, None));
++        assert!(hooks_enabled(false, Some(OsStr::new("1"))));
++    }
++}
++
+ /// Takes the one-instance lock.
+ pub fn acquire_instance(base: &str) -> (Ownership, String) {
+     let mut error = QString::default();
+-    let ownership = match qobject::acquire_instance(
+-        &QString::from(base),
+-        cfg!(debug_assertions),
+-        Pin::new(&mut error),
+-    ) {
+-        0 => Ownership::Acquired,
+-        1 => Ownership::Held,
+-        3 => Ownership::HeldByParent,
+-        _ => Ownership::Failed,
+-    };
++    let ownership =
++        match qobject::acquire_instance(&QString::from(base), test_hooks(), Pin::new(&mut error)) {
++            0 => Ownership::Acquired,
++            1 => Ownership::Held,
++            3 => Ownership::HeldByParent,
++            _ => Ownership::Failed,
++        };
+     (ownership, error.to_string())
+ }
+ 
+@@ -439,9 +462,10 @@ pub fn request_activation(base: &str, request: &str, timeout_ms: i32) -> Result<
+     }
+ }
+ 
+-/// Test builds only.
+-#[cfg(debug_assertions)]
+ pub fn test_quit_after_start() {
++    if !test_hooks() {
++        return;
++    }
+     let Some(delay) = std::env::var("KXBPS_TEST_QUIT_AFTER_MS")
+         .ok()
+         .and_then(|value| value.parse::<i32>().ok())
+@@ -451,9 +475,10 @@ pub fn test_quit_after_start() {
+     qobject::test_quit_after(delay);
+ }
+ 
+-/// Test builds only.
+-#[cfg(debug_assertions)]
+ pub fn test_restart_after_start() {
++    if !test_hooks() {
++        return;
++    }
+     let Some(delay) = std::env::var("KXBPS_TEST_RESTART_AFTER_MS")
+         .ok()
+         .and_then(|value| value.parse::<u64>().ok())
+@@ -469,6 +494,7 @@ pub fn test_restart_after_start() {
+             .env_remove("KXBPS_TEST_RESTART_AFTER_MS")
+             .env_remove("KXBPS_TEST_QUIT_AFTER_MS")
+             .env_remove("KXBPS_TEST_NAVIGATION")
++            .env_remove("KXBPS_TEST_HOOKS")
+             .spawn();
+     });
+ }
+diff --git a/kxbps-qt/src/main.rs b/kxbps-qt/src/main.rs
+index d212fa7..fac091a 100644
+--- a/kxbps-qt/src/main.rs
++++ b/kxbps-qt/src/main.rs
+@@ -95,11 +95,8 @@ fn main() {
+         kxbps_qt::install_fonts(engine.as_mut());
+         engine.load(&QUrl::from("qrc:/qt/qml/org/kde/kxbps/qml/Main.qml"));
+         kxbps_qt::start_instance();
+-        #[cfg(debug_assertions)]
+-        {
+-            kxbps_qt::test_quit_after_start();
+-            kxbps_qt::test_restart_after_start();
+-        }
++        kxbps_qt::test_quit_after_start();
++        kxbps_qt::test_restart_after_start();
+     }
+     if let Some(app) = app.as_mut() {
+         app.exec();
+diff --git a/kxbps-qt/tests/instance.rs b/kxbps-qt/tests/instance.rs
+index 69fae7e..6b8543b 100644
+--- a/kxbps-qt/tests/instance.rs
++++ b/kxbps-qt/tests/instance.rs
+@@ -89,7 +89,9 @@ fn command(dir: &Isolated) -> Command {
+         .env("XDG_CACHE_HOME", dir.cache())
+         .env("XDG_RUNTIME_DIR", dir.runtime())
+         .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
++        .env("KXBPS_TEST_HOOKS", "1")
+         .env_remove("KXBPS_TEST_QUIT_AFTER_MS")
++        .env_remove("KXBPS_TEST_RESTART_AFTER_MS")
+         .env_remove("KXBPS_TEST_NAVIGATION");
+     cmd
+ }
+diff --git a/kxbps-qt/tests/smoke.rs b/kxbps-qt/tests/smoke.rs
+index a779c0a..650e006 100644
+--- a/kxbps-qt/tests/smoke.rs
++++ b/kxbps-qt/tests/smoke.rs
+@@ -50,6 +50,7 @@ fn start(root: &std::path::Path) -> Child {
+         .env("XDG_CONFIG_HOME", root.join("config"))
+         .env("XDG_CACHE_HOME", root.join("cache"))
+         .env("XDG_RUNTIME_DIR", root.join("runtime"))
++        .env_remove("KXBPS_TEST_HOOKS")
+         .env_remove("KXBPS_TEST_QUIT_AFTER_MS")
+         .env_remove("KXBPS_TEST_NAVIGATION")
+         .stdout(Stdio::piped())

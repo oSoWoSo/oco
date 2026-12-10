@@ -1,0 +1,94 @@
+Fixture server threads
+
+Backport of the post-0.14.1 fix: the single-threaded test server drops
+connections under xbps, which makes the real-xbps test fail at random.
+
+diff --git a/kxbps-core/src/mirror_apply.rs b/kxbps-core/src/mirror_apply.rs
+index a1ecf4f..700676c 100644
+--- a/kxbps-core/src/mirror_apply.rs
++++ b/kxbps-core/src/mirror_apply.rs
+@@ -2122,7 +2122,6 @@ Frankfurt|https://repo-de.voidlinux.org/|EU|Germany|1
+ 
+     impl IndexServer {
+         fn start(body: Vec<u8>) -> Self {
+-            use std::io::{Read, Write};
+             use std::net::TcpListener;
+             use std::sync::Arc;
+             use std::sync::atomic::AtomicBool;
+@@ -2131,29 +2130,17 @@ Frankfurt|https://repo-de.voidlinux.org/|EU|Germany|1
+             let port = listener.local_addr().expect("addr").port();
+             let stop = Arc::new(AtomicBool::new(false));
+             let flag = Arc::clone(&stop);
++            let body = Arc::new(body);
+             let handle = std::thread::spawn(move || {
+                 for stream in listener.incoming() {
+                     if flag.load(std::sync::atomic::Ordering::SeqCst) {
+                         break;
+                     }
+-                    let Ok(mut stream) = stream else {
++                    let Ok(stream) = stream else {
+                         continue;
+                     };
+-                    let mut request = [0u8; 2048];
+-                    let read = stream.read(&mut request).unwrap_or(0);
+-                    let request = String::from_utf8_lossy(&request[..read]);
+-                    let path = request.split_whitespace().nth(1).unwrap_or("");
+-                    let (status, payload) = if path.ends_with("-repodata") {
+-                        ("200 OK", body.as_slice())
+-                    } else {
+-                        ("404 Not Found", &[][..])
+-                    };
+-                    let head = format!(
+-                        "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+-                        payload.len()
+-                    );
+-                    let _ = stream.write_all(head.as_bytes());
+-                    let _ = stream.write_all(payload);
++                    let body = Arc::clone(&body);
++                    std::thread::spawn(move || serve(stream, &body));
+                 }
+             });
+             Self {
+@@ -2164,6 +2151,42 @@ Frankfurt|https://repo-de.voidlinux.org/|EU|Germany|1
+         }
+     }
+ 
++    /// Answers one request; the client may close early.
++    fn serve(mut stream: std::net::TcpStream, body: &[u8]) {
++        use std::io::{Read, Write};
++
++        // Read the whole request head; unread bytes turn close() into a reset.
++        let mut request = Vec::new();
++        let mut buffer = [0u8; 1024];
++        while request.len() < 8192 {
++            let read = stream.read(&mut buffer).unwrap_or(0);
++            if read == 0 {
++                break;
++            }
++            request.extend_from_slice(&buffer[..read]);
++            if request.windows(4).any(|window| window == b"\r\n\r\n") {
++                break;
++            }
++        }
++        let request = String::from_utf8_lossy(&request);
++        let path = request
++            .lines()
++            .next()
++            .and_then(|line| line.split_whitespace().nth(1))
++            .unwrap_or("");
++        let (status, payload) = if path.ends_with("-repodata") {
++            ("200 OK", body)
++        } else {
++            ("404 Not Found", &[][..])
++        };
++        let head = format!(
++            "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
++            payload.len()
++        );
++        let _ = stream.write_all(head.as_bytes());
++        let _ = stream.write_all(payload);
++    }
++
+     impl Drop for IndexServer {
+         fn drop(&mut self) {
+             use std::net::TcpStream;

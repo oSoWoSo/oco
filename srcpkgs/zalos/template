@@ -1,6 +1,6 @@
 # Template file for 'zalos'
 pkgname=zalos
-version=1.5.1
+version=1.5.2
 revision=1
 build_style=cmake
 configure_args="-DZALOS_SYSTEM_OPUS=ON"
@@ -16,7 +16,7 @@ license="MIT AND BSD-3-Clause AND OFL-1.1"
 homepage="https://github.com/cpfriend1721994/zalos"
 changelog="https://raw.githubusercontent.com/cpfriend1721994/zalos/refs/heads/main/CHANGELOG.md"
 distfiles="https://github.com/cpfriend1721994/zalos/archive/refs/tags/v${version}.tar.gz"
-checksum=057f14fabeea874ae6fef4f9ec790c3ca183009baa3405ac2af1c9f70199bb93
+checksum=74d2e1156e2af02c273dd127ddac721c4d91c48eb1bffb2610ab58e872e9f1f8
 
 do_check() {
 	cd ${cmake_builddir:=build}

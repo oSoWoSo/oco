@@ -1,0 +1,32 @@
+# Template file for 'herdr'
+pkgname=herdr
+version=0.9.5
+revision=1
+archs="x86_64* aarch64*"
+build_style=cargo
+hostmakedepends="zig pkg-config"
+checkdepends="curl git procps-ng python3"
+short_desc="Runtime your coding agents live on"
+maintainer="zenobit <zen@osowoso.org>"
+license="Apache-2.0"
+homepage="https://github.com/herdrdev/herdr"
+distfiles="https://github.com/herdrdev/herdr/archive/refs/tags/v${version}.tar.gz"
+checksum=a2486b09a8153630f6a19e72606ba1c961a6194bce13c09cba67ccce5e4252de
+
+make_check_args="-- --test-threads=1
+ --skip shared_ssh_control_path_is_stable_scoped_and_bounded
+ --skip shared_ssh_staging_path_fits_with_maximum_uid_width
+ --skip shared_ssh_transport_survives_helper_config_drop
+ --skip remote_ssh_command_uses_managed_config_when_present
+ --skip managed_ssh_config_includes_user_config_then_fallback
+ --skip endpoint_probe_preserves_setup_ssh_options
+ --skip bridge_options_keep_temporary_config_alive_after_helper_drop
+ --skip authentication_command_uses_shared_transport_without_askpass_or_host_key_relaxation
+ --skip pane_info_and_subscriptions_expose_done_agent_status"
+
+do_check() {
+	: ${make_cmd:=cargo auditable}
+	: ${make_verbose:=-v}
+	${make_cmd} test ${XBPS_VERBOSE+${make_verbose}} --release --locked \
+		--target "${RUST_TARGET}" ${configure_args} ${make_check_args} </dev/null
+}

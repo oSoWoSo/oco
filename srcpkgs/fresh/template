@@ -1,6 +1,6 @@
 # Template file for 'fresh'
 pkgname=fresh
-version=0.5.10
+version=0.5.11
 revision=1
 archs="~armv6* ~armv7*"
 build_style=cargo
@@ -9,13 +9,13 @@ make_check_args="-- --skip services::recovery::tests::crash_before_the_save_wrot
  --skip services::recovery::tests::crash_during_an_in_place_write_keeps_the_unsaved_work"
 hostmakedepends="pkg-config oniguruma-devel"
 makedepends="oniguruma-devel"
-checkdepends="python3"
+checkdepends="git python3"
 short_desc="Terminal based IDE & text editor: easy, powerful and fast"
 maintainer="zenobit <zen@osowoso.org>"
 license="GPL-3.0-only"
 homepage="https://github.com/sinelaw/fresh"
 distfiles="https://github.com/sinelaw/fresh/archive/refs/tags/v${version}.tar.gz"
-checksum=00b3d9e9c46c90585c325d49e15251eb27d75cf21d435abb8b46c99882efb956
+checksum=b4cdf4fa892cff195991c53c80a04ee22f1b705959a9cbcbee6ea21446d7b173
 
 _setup_env() {
 	export CFLAGS_${RUST_BUILD//-/_}="${CFLAGS_host}" \

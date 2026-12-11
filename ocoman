@@ -19,7 +19,6 @@ TEMPLATES_LIST='/tmp/oco-templates-list'
 REPODATA_LIST_PY="${SCRIPT_DIR}/tools/repository/repodata-list.py"
 REPODATA_STRIP_PY="${SCRIPT_DIR}/tools/repository/repodata-strip.py"
 REPODATA_CLEAN_STAGE_PY="${SCRIPT_DIR}/tools/repository/repodata-clean-stage.py"
-README="${SCRIPT_DIR}/README.md"
 FEED_OPML="${SCRIPT_DIR}/config/feed.opml"
 NVCONF="${SCRIPT_DIR}/.nvchecker/nvchecker.toml"
 
@@ -365,7 +364,7 @@ usage() {
 	  -o, --add-oco        Add OCO remote + branch to an existing void-packages checkout
 	  tv <pkg...>          Copy template(s) from OCO to master, commit "New package: name-ver"
 	  to <pkg...>          Copy template(s) from master to OCO, commit "name ver"
-	  -u, --update         Update list and README
+	  -u, --update         Update .gitignore/templates list and suggest feeds
 	  -F, --feeds          Check that every template has a feed.opml entry
 
 	  -l, --shlibs         Apply shlibs patches to an existing checkout
@@ -619,6 +618,9 @@ _build_manual() {
 _build_main_index() {
 	_title="${1:-vOid Community repOsitory}"
 
+	_readme="${SCRIPT_DIR}/README.md"
+	[ -f "$_readme" ] || fatal "README not found: ${_readme}"
+
 	_nav_arch_tmp=$(mktemp)
 	_readme_tmp=$(mktemp)
 	_svg_tmp=$(mktemp)
@@ -631,14 +633,17 @@ _build_main_index() {
 		printf '  <li><a href="%s">CI</a></li>\n' "$CI_URL" >> "$_nav_arch_tmp"
 	fi
 
-	pandoc README.md -f gfm > "$_readme_tmp"
-	cp website/templates/svg-color.html "$_svg_tmp"
+	pandoc "$_readme" -f gfm > "$_readme_tmp" || {
+		rm -f "$_nav_arch_tmp" "$_readme_tmp" "$_svg_tmp"
+		fatal 'pandoc failed to render README.md'
+	}
+	cp "${SCRIPT_DIR}/website/templates/svg-color.html" "$_svg_tmp"
 
 	sed \
 		-e "s|__CSS_URL__|style.css|g" \
 		-e 's|__FAVICON__|<link rel="icon" href="favicon.ico" />|g' \
 		-e "s|__GIT_BRANCH__|${OCO_SITE_BRANCH}|g" \
-		website/templates/main-index-template.html \
+		"${SCRIPT_DIR}/website/templates/main-index-template.html" \
 	| awk \
 		-v nav_arch="$_nav_arch_tmp" \
 		-v readme="$_readme_tmp" \
@@ -647,7 +652,7 @@ _build_main_index() {
 		 /__README_CONTENT__/  { while ((getline ln < readme)   > 0) print ln; close(readme);   next }
 		 /__SVGCOLOR__/        { while ((getline ln < svg)      > 0) print ln; close(svg);       next }
 		 { print }' \
-	> "docs/index.html"
+	> "${SCRIPT_DIR}/docs/index.html"
 
 	rm -f "$_nav_arch_tmp" "$_readme_tmp" "$_svg_tmp"
 	_g "Generated: docs/index.html"
@@ -2695,7 +2700,6 @@ main() {
 		check_feeds || _cf_rc=1
 	fi
 	if [ "$_do_update" = 1 ]; then
-		[ -f "$README" ] || fatal "README not found: ${README}"
 		generate_list
 		detect_changes
 		suggest_feeds

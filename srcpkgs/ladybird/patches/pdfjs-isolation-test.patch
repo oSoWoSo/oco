@@ -4,13 +4,13 @@ image decoder isolation tests enabled, with the definition local to this source.
 
 --- a/Tests/LibWebView/CMakeLists.txt
 +++ b/Tests/LibWebView/CMakeLists.txt
-@@ -251,6 +251,7 @@
+@@ -286,6 +286,7 @@
  
  
  if (NOT WIN32)
 +    set_property(SOURCE TestImageDecoderIsolation.cpp APPEND PROPERTY COMPILE_DEFINITIONS HAS_PDFJS=$<BOOL:${PDFJS_FOUND}>)
      target_sources(TestLibWebView PRIVATE HeadlessTest.cpp)
-     target_link_libraries(TestLibWebView PRIVATE LibCrypto LibDiff LibImageDecoders LibImageDecoderClient LibJS)
+     target_link_libraries(TestLibWebView PRIVATE LibCrypto LibDiff LibImageDecoders LibImageDecoderClient LibJS ZLIB::ZLIB)
      add_dependencies(TestLibWebView ladybird_build_resource_files ${ladybird_helper_processes})
 --- a/Tests/LibWebView/TestImageDecoderIsolation.cpp
 +++ b/Tests/LibWebView/TestImageDecoderIsolation.cpp

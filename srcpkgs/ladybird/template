@@ -1,6 +1,6 @@
 # Template file for 'ladybird'
 pkgname=ladybird
-version=2026.49.1
+version=2026.50.1
 revision=1
 archs="x86_64* aarch64*"
 build_style=cmake
@@ -32,7 +32,7 @@ homepage="https://github.com/LadybirdBrowser/ladybird"
 distfiles="https://github.com/LadybirdBrowser/ladybird/archive/refs/tags/${version}.tar.gz
  https://github.com/llvm/llvm-project/archive/${_llvm_libc_commit}.tar.gz>llvm-project-${_llvm_libc_commit}.tar.gz
  https://chromium.googlesource.com/chromium/src/+/${_hsts_commit}/net/http/transport_security_state_static.json?format=TEXT>transport_security_state_static.json.base64"
-checksum="201dcf8b196f151b4bcc02fe2c2b87a08d51113735da4c558ff1b825b101e08d
+checksum="d38b6678374511554aedc81159392e792663fdc23662018f2bf03e29223d7dfb
  db3ee51752d716118e3ff1109c7920a32dfc29bd414112e8d18ff6280e608c1c
  ef67fe36911e699e63594b83ee70bd621203e872dd8b3cceb60b4857bfa51265"
 skip_extraction="llvm-project-${_llvm_libc_commit}.tar.gz transport_security_state_static.json.base64"

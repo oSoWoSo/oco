@@ -1,50 +1,43 @@
 Test the system nghttp2 contract rather than Ladybird's private response-header
-filtering patch. Keep successful valid HTTP/2 coverage, assert the precise error
-for forbidden fields, and verify that those fields never reach the caller.
+filtering patch. Stock nghttp2 rejects forbidden connection-specific response
+fields instead of dropping them, so the request fails and those fields never
+reach the caller.
 
---- a/Tests/RequestServer/TestHTTP2ConnectionSpecificFields.cpp
-+++ b/Tests/RequestServer/TestHTTP2ConnectionSpecificFields.cpp
-@@ -145,13 +145,13 @@
- 
+--- a/Services/RequestServer/Rust/src/tests/http2_connection_specific_fields.rs
++++ b/Services/RequestServer/Rust/src/tests/http2_connection_specific_fields.rs
+@@ -92,10 +92,11 @@
+     while stream.read(&mut chunk).is_some() {}
  }
  
 -// A connection-specific field isn't allowed in an HTTP/2 response, but some servers send one. The response is still
 -// delivered, without that field, rather than failing.
--TEST_CASE(http2_response_with_connection_specific_fields_is_delivered)
-+// Stock nghttp2 rejects forbidden connection-specific response fields. Upstream Ladybird's
-+// private nghttp2 patch instead filters them; that is not the system library's contract.
-+static void check_http2_response(Vector<std::pair<StringView, StringView>> response_fields, CURLcode expected_result)
- {
-     MUST(RequestServer::initialize_libcurl());
- 
--    HTTP2Server server({ { "connection"sv, "close"sv }, { "keep-alive"sv, "timeout=5"sv }, { "x-test"sv, "delivered"sv } });
-+    HTTP2Server server(move(response_fields));
- 
-     auto* easy = curl_easy_init();
-     VERIFY(easy);
-@@ -169,8 +169,22 @@
-     curl_easy_getinfo(easy, CURLINFO_RESPONSE_CODE, &status);
-     curl_easy_cleanup(easy);
- 
--    EXPECT_EQ(result, CURLE_OK);
-+    EXPECT_EQ(result, expected_result);
-     EXPECT_EQ(status, 200);
--    EXPECT(headers.contains_slow("x-test: delivered"sv));
-+    if (expected_result == CURLE_OK)
-+        EXPECT(headers.contains_slow("x-test: delivered"sv));
-+    else
-+        EXPECT(!headers.contains_slow("x-test: delivered"sv));
-     EXPECT(!headers.contains_slow("connection: close"sv));
--}
-+    EXPECT(!headers.contains_slow("keep-alive: timeout=5"sv));
-+}
-+
-+TEST_CASE(http2_valid_response_is_delivered)
-+{
-+    check_http2_response({ { "x-test"sv, "delivered"sv } }, CURLE_OK);
-+}
-+
-+TEST_CASE(http2_response_with_connection_specific_fields_is_rejected)
-+{
-+    check_http2_response({ { "connection"sv, "close"sv }, { "keep-alive"sv, "timeout=5"sv }, { "x-test"sv, "delivered"sv } }, CURLE_HTTP2_STREAM);
-+}
++// A connection-specific field isn't allowed in an HTTP/2 response. Upstream Ladybird patches nghttp2 to drop such a
++// field and still deliver the response; the system library rejects it, so the request fails instead. Either way the
++// field never reaches the caller.
+ #[test]
+-fn http2_response_with_connection_specific_fields_is_delivered() {
++fn http2_response_with_connection_specific_fields_is_rejected() {
+     run_test_trusting(CA_CERTIFICATE, async |mut service| {
+         let server = TlsServer::start(
+             DEVICE_NAME_CERTIFICATE,
+@@ -131,12 +132,13 @@
+                 _ => None,
+             })
+             .await;
+-        let response = response.expect("the head of the response arrives before the request finishes");
+-
+-        assert_eq!(finished.network_error, None);
+-        assert_eq!(response.status_code, Some(200));
+-        assert_eq!(response.http_version.0, b"http/2");
+-        assert!(response.response_headers.contains(&header("x-test", "delivered")));
+-        assert!(!response.response_headers.contains(&header("connection", "close")));
++        assert!(
++            finished.network_error.is_some(),
++            "the system nghttp2 rejects the forbidden field"
++        );
++        if let Some(response) = response {
++            assert!(!response.response_headers.contains(&header("connection", "close")));
++            assert!(!response.response_headers.contains(&header("keep-alive", "timeout=5")));
++        }
+     });
+ }

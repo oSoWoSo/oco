@@ -1,6 +1,6 @@
 # Template file for 'BoxBuddy'
 pkgname=BoxBuddy
-version=2.6.2
+version=2.6.3
 revision=1
 archs="x86_64"
 build_style=cargo
@@ -12,7 +12,7 @@ maintainer="zenobit <zen@osowoso.org>"
 license="MIT"
 homepage="https://github.com/Dvlv/BoxBuddyRS"
 distfiles="https://github.com/Dvlv/BoxBuddyRS/archive/refs/tags/${version}.tar.gz"
-checksum=e70131d1690f0aa692aa6bb94b5d3f1de565ffa381e555577880f96bfd28147f
+checksum=2124732c63fefe80c0efa7d0a4b90c9aaabb7d76fa6d21bdbf6ffadba604e2af
 
 do_build() {
 	GETTEXT_SYSTEM=true cargo build --release --all-features

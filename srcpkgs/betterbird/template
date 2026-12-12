@@ -1,0 +1,301 @@
+# Template file for 'betterbird'
+#
+# Betterbird is Thunderbird plus a maintained patch series, so this recipe
+# builds the Mozilla Thunderbird tarball that Betterbird pins in its appdata
+# and applies the series from the matching thunderbird-patches tag.  The two
+# halves must be bumped together: upstream writes the series against that
+# exact revision (often older than the Betterbird version, e.g.
+# 140.13.0esr-bb25 built 140.12.1esr; 153.9.0esr-bb15 builds 153.9.0esr).
+#
+# To update:
+#   1. read <tag>/metadata/eu.betterbird.Betterbird.<major>.appdata.xml at
+#      https://github.com/Betterbird/thunderbird-patches for the <location>
+#      and <checksum> of the source tarball,
+#   2. bump version, _bbver, _tbver, candidates/buildN in distfiles and the
+#      first checksum,
+#   3. bump the tag in distfiles and its checksum,
+#   4. re-check srcpkgs/betterbird/patches/ against the new tree: upstream
+#      moves code around, so a hunk that no longer matches has to be rebased or
+#      dropped (see the header of each patch for what it is for).
+# Do not autobump: the two distfiles and the patch series have to move
+# together.  betterbird-i18n is version-locked to this package.
+#
+pkgname=betterbird
+version=153.9.0
+revision=1
+_tbver=153.9.0
+_bbver=bb15
+build_helper="rust"
+hostmakedepends="autoconf unzip zip pkg-config perl python3 yasm rust cargo
+ llvm clang nodejs cbindgen nasm which tar git"
+# 153 vendors libayatana-appindicator-glib for the Linux systray, which only
+# needs glib/gio; the 140 series vendored libappindicator and needed the
+# libdbusmenu-{glib,gtk3}-devel headers.
+makedepends="nss-devel libjpeg-turbo-devel gtk+3-devel
+ pixman-devel libevent-devel libnotify-devel libvpx-devel
+ libXrender-devel libXcomposite-devel libSM-devel libXt-devel rust-std
+ libXdamage-devel freetype-devel $(vopt_if alsa alsa-lib-devel)
+ $(vopt_if dbus dbus-glib-devel) $(vopt_if pulseaudio pulseaudio-devel)
+ $(vopt_if xscreensaver libXScrnSaver-devel)
+ $(vopt_if sndio sndio-devel) $(vopt_if jack jack-devel)"
+depends="nss>=3.72 nspr>=4.32 desktop-file-utils hicolor-icon-theme"
+short_desc="Fine-tuned fork of Mozilla Thunderbird"
+maintainer="zenobit <zen@osowoso.org>"
+license="MPL-2.0, GPL-2.0-or-later, LGPL-2.1-or-later"
+homepage="https://www.betterbird.eu/"
+distfiles="${MOZILLA_SITE}/thunderbird/candidates/${_tbver}esr-candidates/build1/source/thunderbird-${_tbver}esr.source.tar.xz
+ https://github.com/Betterbird/thunderbird-patches/archive/refs/tags/${version}esr-${_bbver}.tar.gz>betterbird-patches-${version}esr-${_bbver}.tar.gz"
+checksum="ded56de6451d77f87b186b008c3c00e2b0a23f6f6c07b766cf04b08596e52127
+ 9a8855583d23ac22621a32ee6ffabc316fb53cfae1876469b68928ae3ce04945"
+skip_extraction="betterbird-patches-${version}esr-${_bbver}.tar.gz"
+
+lib32disabled=yes
+
+build_options="alsa jack dbus pulseaudio xscreensaver sndio wayland"
+build_options_default="alsa jack dbus pulseaudio xscreensaver sndio wayland"
+
+case $XBPS_TARGET_MACHINE in
+	armv[56]*) broken="required NEON extensions are not supported on armv6" ;;
+	ppc64*) ;;
+	ppc*) broken="xptcall bitrot" ;;
+esac
+
+# try to minimize memory usage via debug symbols
+# 'LLVM ERROR: out of memory' while compiling gtkrust
+if [ "$XBPS_WORDSIZE" = "32" ]; then
+	nodebug=yes
+fi
+
+# we need this because cargo verifies checksums of all files in vendor
+# crates when it builds and gives us no way to override or update the
+# file sanely... so just clear out the file list
+_clear_vendor_checksums() {
+	sed -i 's/\("files":{\)[^}]*/\1/' third_party/rust/$1/.cargo-checksum.json
+}
+
+_bbmajor="${version%%.*}"
+_bbdir="${XBPS_BUILDDIR}/${pkgname}-${version}-patches"
+
+# The series is a Mercurial queue exported as Git patches; branding carries
+# binary hunks, so patch(1) cannot apply it.  series-moz patches the mozilla
+# tree, series patches comm/ (see upstream build/build-one-off.sh).
+_apply_bb_series() {
+	local _series="$1" _line _patch
+	while IFS= read -r _line; do
+		_line="${_line%$'\r'}"
+		_patch="${_line%%[[:space:]]#*}"
+		_patch="${_patch#"${_patch%%[![:space:]]*}"}"
+		_patch="${_patch%"${_patch##*[![:space:]]}"}"
+		case "$_patch" in
+		''|'#'*) continue ;;
+		esac
+		if [ ! -f "${_bbdir}/${_bbmajor}/${_patch}" ]; then
+			msg_error "$pkgname: missing ${_patch} in the patch tarball\n"
+		fi
+		git apply --whitespace=nowarn "${_bbdir}/${_bbmajor}/${_patch}" ||
+			msg_error "$pkgname: failed to apply ${_patch}\n"
+	done < "$_series"
+}
+
+post_extract() {
+	mkdir -p "$_bbdir"
+	vsrcextract -C "$_bbdir" "betterbird-patches-${version}esr-${_bbver}.tar.gz"
+
+	# Apply Betterbird first: the series expects pristine Thunderbird source,
+	# so srcpkgs/betterbird/patches/ (applied next, in do_patch) are the ones
+	# that must be rebased when the base release changes.
+	_apply_bb_series "${_bbdir}/${_bbmajor}/series-moz"
+	cd comm
+	_apply_bb_series "${_bbdir}/${_bbmajor}/series"
+	cd "$wrksrc"
+
+	# Upstream's desktop file lives in the patch tarball, not in the source
+	# tree, so bring it in here: do_patch() only reaches files inside $wrksrc,
+	# and patches/betterbird-desktop-void.patch is the local delta on it.
+	cp "${_bbdir}/metadata/eu.betterbird.Betterbird.desktop" betterbird.desktop
+
+	case "$XBPS_TARGET_MACHINE" in
+	*-musl)
+		cp "${FILESDIR}/stab.h" toolkit/crashreporter/google-breakpad/src/
+		;;
+	esac
+
+	# Google API key (see http://www.chromium.org/developers/how-tos/api-keys)
+	# Note: This is for Void Linux use ONLY.
+	echo -n "AIzaSyCIFdBA7eQP43R6kXRwTq7j6Mvj1ITze90" > google-api-key
+
+	# Mozilla API keys (see https://location.services.mozilla.com/api)
+	# Note: This is for Void Linux use ONLY.
+	echo -n "cd894504-7a2a-4263-abff-ff73ee89ffca" > mozilla-api-key
+}
+
+post_patch() {
+	_clear_vendor_checksums audio_thread_priority
+	_clear_vendor_checksums num-traits
+	_clear_vendor_checksums glslopt
+	_clear_vendor_checksums mp4parse
+}
+
+do_build() {
+	cp "${FILESDIR}/mozconfig" "${wrksrc}/.mozconfig"
+
+	echo "MOZ_APP_REMOTINGNAME=eu.betterbird.Betterbird" >>.mozconfig
+
+	case "$XBPS_TARGET_MACHINE" in
+	*-musl)
+		echo "ac_add_options --disable-jemalloc" >>.mozconfig
+		echo "ac_add_options --enable-linker=bfd" >>.mozconfig
+		;;
+	esac
+
+	case "$XBPS_TARGET_MACHINE" in
+	x86_64*|i686*|arm*|aarch64*)
+		echo "ac_add_options --disable-elf-hack" >>.mozconfig
+		;;
+	esac
+
+	# third_party/libwebrtc/common_audio/wav_file.cc:93:2: error:
+	# #error "Need to convert samples to big-endian when reading from WAV file"
+	if [ "$XBPS_TARGET_ENDIAN" = "be" ]; then
+		echo "ac_add_options --disable-webrtc" >>.mozconfig
+	fi
+
+	# it seems mozilla has started catching up with google's webrtc
+	# and this newly involves introducing several megabytes of generated
+	# json junk that we just cannot maintain in-tree, additionally they
+	# have indicated that they will be re-generating these frequently
+	#
+	# it is unacceptable to keep a 7MB patch downstream, so disable it
+	#
+	# https://phabricator.services.mozilla.com/D134738
+	#
+	case "$XBPS_TARGET_MACHINE" in
+		ppc64le*|armv7l*) echo "ac_add_options --disable-webrtc" >>.mozconfig ;;
+	esac
+
+	if [ "$XBPS_TARGET_NO_ATOMIC8" ]; then
+		export LDFLAGS+=" -latomic"
+	fi
+
+	if [ "$CROSS_BUILD" ]; then
+		BINDGEN_INCLUDE_FLAGS=$( $CPP -x c++ -v /dev/null -o /dev/null 2>&1 | \
+			sed -n '/#include <...> search starts here:/,/End of search list./p' | \
+			sed '1,1d;$d' | sed  's/^ /-I/' | paste -s )
+
+		# fix compiler detection for botan:
+		# https://github.com/randombit/botan/blob/63d51cb1ab08849d8ece329811b61f8c9abebbcf/configure.py#L2888
+		export CXX="${XBPS_CROSS_TRIPLET}-g++"
+
+		export BINDGEN_CFLAGS="--target=$XBPS_CROSS_TRIPLET \
+			--sysroot=${XBPS_CROSS_BASE} ${BINDGEN_INCLUDE_FLAGS}"
+		export HOST_CC=cc
+		export TARGET_CC="${CC}"
+		export HOST_CFLAGS="${XBPS_CFLAGS}"
+		export HOST_CXXFLAGS="${XBPS_CXXFLAGS}"
+		export ac_cv_sqlite_secure_delete=yes \
+			ac_cv_sqlite_threadsafe=yes \
+			ac_cv_sqlite_enable_fts3=yes \
+			ac_cv_sqlite_dbstat_vtab=yes \
+			ac_cv_sqlite_enable_unlock_notify=yes \
+			ac_cv_prog_hostcxx_works=1
+
+		echo "ac_add_options --target=$XBPS_CROSS_TRIPLET" >>.mozconfig
+		echo "ac_add_options --host=$XBPS_TRIPLET" >>.mozconfig
+	else
+		echo "ac_add_options --target=$XBPS_TRIPLET" >>.mozconfig
+		echo "ac_add_options --host=$XBPS_TRIPLET" >>.mozconfig
+	fi
+
+	# XXX: wasi currently not ready
+	# echo "ac_add_options --with-wasi-sysroot=/usr/share/wasi-sysroot" >>.mozconfig
+	echo "ac_add_options --without-wasm-sandboxed-libraries" >>.mozconfig
+
+	mkdir -p third_party/rust/libloading/.deps
+
+	case "$XBPS_TARGET_MACHINE" in
+	armv7*)
+		export CFLAGS+=" -mfpu=neon -Wno-psabi"
+		export CXXFLAGS+=" -mfpu=neon -Wno-psabi"
+		;;
+	esac
+
+	# work around large debug symbols on 32-bit hosts
+	if [ "$XBPS_WORDSIZE" = "32" ]; then
+		echo "ac_add_options --disable-debug-symbols" >>.mozconfig
+		echo "ac_add_options --disable-debug" >>.mozconfig
+		export LDFLAGS+=" -Wl,--no-keep-memory"
+	fi
+
+	# FIXME: incompatible with rust 1.48 in this release
+	#case "$XBPS_TARGET_MACHINE" in
+	#aarch64*|i686*|x86_64*)
+	#	echo "ac_add_options --enable-rust-simd" >>.mozconfig ;;
+	#esac
+	echo "ac_add_options --disable-rust-simd" >>.mozconfig
+
+	export LDFLAGS+=" -Wl,-rpath=/usr/lib/betterbird"
+
+	if [ "$SOURCE_DATE_EPOCH" ]; then
+		export MOZ_BUILD_DATE=$(date --date "@$SOURCE_DATE_EPOCH" "+%Y%m%d%H%M%S")
+	fi
+
+	export MOZ_MAKE_FLAGS="${makejobs}"
+	export MOZ_NOSPAM=1
+	export MOZBUILD_STATE_PATH="${wrksrc}/mozbuild"
+	export MACH_BUILD_PYTHON_NATIVE_PACKAGE_SOURCE=system
+
+	export AS=$CC
+
+	cat <<! >>.mozconfig
+ac_add_options --with-google-location-service-api-keyfile="${wrksrc}/google-api-key"
+ac_add_options --with-google-safebrowsing-api-keyfile="${wrksrc}/google-api-key"
+ac_add_options --with-mozilla-api-keyfile="${wrksrc}/mozilla-api-key"
+ac_add_options $(vopt_enable alsa)
+ac_add_options $(vopt_enable jack)
+ac_add_options $(vopt_enable sndio)
+ac_add_options $(vopt_enable dbus)
+ac_add_options $(vopt_enable dbus necko-wifi)
+ac_add_options $(vopt_enable pulseaudio)
+ac_add_options --enable-default-toolkit=$(vopt_if wayland 'cairo-gtk3-wayland' 'cairo-gtk3')
+
+# Betterbird needs its own branding and must not talk to Thunderbird's
+# update, telemetry or crash infrastructure.
+ac_add_options --with-branding=comm/mail/branding/betterbird
+export MOZ_REQUIRE_SIGNING=
+export MOZ_TELEMETRY_REPORTING=
+!
+
+	rm -f old-configure
+	./mach build
+}
+
+do_install() {
+	export MACH_BUILD_PYTHON_NATIVE_PACKAGE_SOURCE=system
+	export MOZBUILD_STATE_PATH="${wrksrc}/mozbuild"
+	DESTDIR="$DESTDIR" ./mach install
+
+	vinstall ${FILESDIR}/vendor.js 644 usr/lib/betterbird/defaults/preferences
+
+	vinstall "${wrksrc}/betterbird.desktop" 644 \
+		usr/share/applications eu.betterbird.Betterbird.desktop
+	vinstall "${_bbdir}/metadata/eu.betterbird.Betterbird.${_bbmajor}.appdata.xml" 644 \
+		usr/share/metainfo eu.betterbird.Betterbird.appdata.xml
+
+	for i in 16 22 24 32 48 64 128 256; do
+		vinstall "${_bbdir}/metadata/icons/betterbird${i}.png" 644 \
+			usr/share/icons/hicolor/${i}x${i}/apps eu.betterbird.Betterbird.png
+	done
+	vinstall "${_bbdir}/metadata/icons/betterbird.svg" 644 \
+		usr/share/icons/hicolor/scalable/apps eu.betterbird.Betterbird.svg
+
+	# Use system-provided dictionaries
+	rm -rf ${DESTDIR}/usr/lib/betterbird/{dictionaries,hyphenation}
+	ln -s /usr/share/hunspell ${DESTDIR}/usr/lib/betterbird/dictionaries
+	ln -s /usr/share/hyphen ${DESTDIR}/usr/lib/betterbird/hyphenation
+
+	# We don't want the development stuff
+	rm -rf ${DESTDIR}/usr/{include,lib/betterbird-devel,share/idl}
+
+	# https://bugzilla.mozilla.org/show_bug.cgi?id=658850
+	ln -sf betterbird ${DESTDIR}/usr/lib/betterbird/betterbird-bin
+}

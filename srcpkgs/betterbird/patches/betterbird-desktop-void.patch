@@ -1,0 +1,15 @@
+Add the launcher hint Void's firefox.desktop also carries: without it, launchers
+may concatenate several URLs/mailtos into one argument.  Everything else in the
+Betterbird desktop file is upstream's and stays untouched, so only this delta
+has to be maintained here.
+
+--- a/betterbird.desktop
++++ b/betterbird.desktop
+@@ -7,6 +7,7 @@
+ Type=Application
+ MimeType=message/rfc822;x-scheme-handler/mailto;application/x-xpinstall;application/x-extension-ics;text/calendar;text/vcard;text/x-vcard;x-scheme-handler/webcal;x-scheme-handler/webcals;x-scheme-handler/mid;
+ StartupNotify=true
++X-MultipleArgs=false
+ StartupWMClass=eu.betterbird.Betterbird
+ Categories=Network;Email;
+ Actions=ComposeMessage;OpenAddressBook;

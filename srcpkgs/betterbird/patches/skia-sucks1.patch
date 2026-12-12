@@ -1,0 +1,51 @@
+Big-endian skcms: force the portable path and fix the byte readers.
+https://bugzilla.mozilla.org/show_bug.cgi?id=1504834#c5
+
+153 derives the SurfaceFormat A8R8G8B8_UINT32/X8R8G8B8_UINT32 synonyms from
+std::endian and DrawTargetSkia computes kARGBAlphaOffset from them, so the old
+Types.h/DrawTargetSkia hunks are no longer needed and were dropped.
+
+--- a/gfx/skia/skia/modules/skcms/skcms.cc	2026-12-07 21:27:20.000000000 +0100
++++ b/gfx/skia/skia/modules/skcms/skcms.cc	2026-12-12 19:02:37.986559941 +0100
+@@ -31,6 +31,8 @@
+         #include <avx512fintrin.h>
+         #include <avx512dqintrin.h>
+     #endif
++#elif defined(__BIG_ENDIAN__)
++    #define SKCMS_PORTABLE
+ #endif
+ 
+ using namespace skcms_private;
+@@ -379,20 +381,28 @@
+ static uint16_t read_big_u16(const uint8_t* ptr) {
+     uint16_t be;
+     memcpy(&be, ptr, sizeof(be));
+-#if defined(_MSC_VER)
+-    return _byteswap_ushort(be);
++#if defined(__BIG_ENDIAN__)
++    return be;
+ #else
++    #if defined(_MSC_VER)
++    return _byteswap_ushort(be);
++    #else
+     return __builtin_bswap16(be);
++    #endif
+ #endif
+ }
+ 
+ static uint32_t read_big_u32(const uint8_t* ptr) {
+     uint32_t be;
+     memcpy(&be, ptr, sizeof(be));
+-#if defined(_MSC_VER)
+-    return _byteswap_ulong(be);
++#if defined(__BIG_ENDIAN__)
++    return be;
+ #else
++    #if defined(_MSC_VER)
++    return _byteswap_ulong(be);
++    #else
+     return __builtin_bswap32(be);
++    #endif
+ #endif
+ }
+ 

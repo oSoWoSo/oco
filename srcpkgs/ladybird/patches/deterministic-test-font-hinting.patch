@@ -5,15 +5,13 @@ unchanged; do not alter baselines, tolerances or distribution FreeType.
 
 --- a/Services/Compositor/FontSkia.cpp
 +++ b/Services/Compositor/FontSkia.cpp
-@@ -294,7 +294,11 @@
+@@ -294,7 +294,10 @@
  
  #if defined(USE_FONTCONFIG)
      if (s_use_test_font_rendering) {
--        sk_font.setHinting(SkFontHinting::kNormal);
 +        // Keep native instructions without FreeType's version-dependent auto-hinter fallback.
-+        auto family = font.family().bytes_as_string_view();
-+        auto is_raster_fixture_font = family == "SerenitySans"sv || family == "Roboto Flex"sv;
-+        sk_font.setHinting(SkFontHinting::kNormal);
++        auto const is_raster_fixture_font = font.family().is_one_of("SerenitySans"sv, "Roboto Flex"sv);
+         sk_font.setHinting(SkFontHinting::kNormal);
 +        sk_font.setNativeHinting(is_raster_fixture_font);
      } else {
          auto options = rendering_options(font, scale, data);

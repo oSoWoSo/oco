@@ -1,6 +1,6 @@
 # Template file for 'logseq'
 pkgname=logseq
-version=2.0.2
+version=2.0.4
 revision=1
 #archs="x86_64* aarch64*"
 create_wrksrc=yes
@@ -12,7 +12,7 @@ maintainer="zenobit <zen@osowoso.org>"
 license="AGPL-3.0-or-later"
 homepage="https://logseq.com"
 distfiles="https://github.com/logseq/logseq/archive/refs/tags/${version}.tar.gz"
-checksum=2c3b46a9277400dd4353e30ccbf10b301624c14b37e764e14713b2f89d8f2241
+checksum=3a37b88148d7f0ab1c6bc9f8fb29f1a7fe1146c8af00b8031d681786a11baa99
 noshlibprovides=yes
 noverifyrdeps=yes
 

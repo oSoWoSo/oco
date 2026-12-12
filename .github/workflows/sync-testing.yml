@@ -13,6 +13,10 @@ name: 🔄 sync testing branch
 # the conflict manually.
 on:
   workflow_call:
+    secrets:
+      WORKFLOWS:
+        description: PAT used to push the rebased testing branch.
+        required: true
     outputs:
       testing_head:
         description: SHA of the rebased testing branch after the sync (the
@@ -55,8 +59,13 @@ jobs:
       - name: Push rebased testing branch
         run: |
           set -euo pipefail
+          [ -n "${GH_TOKEN:-}" ] || {
+            echo '::error::secrets.WORKFLOWS is empty; the caller must pass it'
+            exit 1
+          }
           old_head="$(git -C oco rev-parse origin/testing)"
-          git -C oco push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -C oco -c "http.extraheader=Authorization: Basic ${auth}" push origin \
             "HEAD:refs/heads/testing" --force-with-lease="refs/heads/testing:${old_head}"
         env:
           GH_TOKEN: ${{ secrets.WORKFLOWS }}

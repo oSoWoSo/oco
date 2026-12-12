@@ -28,8 +28,8 @@ post_install() {
 	vinstall io.github.dvlv.boxbuddyrs.metainfo.xml 644 usr/share/metainfo
 	vinstall io.github.dvlv.boxbuddyrs.gschema.xml 644 usr/share/glib-2.0/schemas
 	vinstall icons/io.github.dvlv.boxbuddyrs.svg 644 usr/share/icons/hicolor/scalable/apps
-	vinstall icons/build-alt-symbolic.svg 644 usr/share/icons/hicolor/symbolic/actions
-	vinstall icons/build-alt-symbolic-light.svg 644 usr/share/icons/hicolor/symbolic/actions
+	vinstall icons/build-alt-symbolic.svg 644 usr/share/boxbuddy/icons
+	vinstall icons/build-alt-symbolic-light.svg 644 usr/share/boxbuddy/icons
 
 	vlicense LICENSE
 

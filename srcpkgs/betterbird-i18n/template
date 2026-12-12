@@ -1,0 +1,89 @@
+# Template file for 'betterbird-i18n'
+#
+# Betterbird ships its own language packs: rebranded Thunderbird packs
+# (langpack-<locale>@betterbird.eu) with the Betterbird-only strings added by
+# the scripts in the thunderbird-patches repo.  Unlike Mozilla's FTP, the
+# download server only keeps the packs of the current build -- older versions
+# start returning 404 -- and the manifest pins strict_max_version to the major
+# series, so version must always match srcpkgs/betterbird exactly.  That is why
+# betterbird is on the 153 series: 153.9.0esr-bb15 is the release whose packs
+# exist.
+#
+pkgname=betterbird-i18n
+version=153.9.0
+revision=1
+_bbver=bb15
+metapackage=yes
+short_desc="Betterbird language packs"
+maintainer="zenobit <zen@osowoso.org>"
+license="MPL-2.0"
+homepage="https://www.betterbird.eu/"
+
+create_wrksrc=yes
+
+do_extract() {
+	:
+}
+
+# Only the locales Betterbird actually publishes; update with
+#   curl -s https://www.betterbird.eu/downloads/ | grep -o 'LanguagePacks/[a-zA-Z-]*'
+# and keep the order in sync with the checksums below.
+_languages=(
+	'cs     "Czech"'
+	'de     "German"'
+	'en-GB  "English (British)"'
+	'es-ES  "Spanish (Spain)"'
+	'fr     "French"'
+	'it     "Italian"'
+	'ja     "Japanese"'
+	'nl     "Dutch"'
+	'pl     "Polish"'
+	'pt-BR  "Portuguese (Brazil)"'
+	'pt-PT  "Portuguese (Portugal)"'
+	'ru     "Russian"'
+	'sv-SE  "Swedish"'
+	'tr     "Turkish"'
+	'uk     "Ukrainian"'
+	'zh-CN  "Chinese (Simplified)"'
+)
+
+depends="betterbird>=${version}"
+
+for _lang in "${_languages[@]}"; do
+	_locale=${_lang%% *}
+	_pkgname=betterbird-i18n-${_locale}
+
+	depends+=" ${_pkgname}>=${version}"
+	distfiles+=" https://www.betterbird.eu/downloads/LanguagePacks/${_locale}-${version}esr-${_bbver}.xpi>${_locale}-${version}.xpi"
+
+	eval "${_pkgname}_package() {
+		_pkgtmpl $_lang
+	}"
+done
+
+_pkgtmpl() {
+	_lang="$1"
+	depends="betterbird>=${version}"
+	short_desc="Betterbird $2 language pack"
+	pkg_install() {
+		vinstall ${XBPS_SRCDISTDIR}/${sourcepkg}-${version}/${_lang}-${version}.xpi 644 \
+			usr/lib/betterbird/extensions langpack-${_lang}@betterbird.eu.xpi
+	}
+}
+
+checksum="5f2e7af1c05a60ac78327f2276da858222fd46f05e3b83ea1efea7d55d2f2114
+ bf7ca7b8268719cf6417b4563bba9464e122f20ab90a7ca61c46f4a0124937dd
+ c9c5b9ae1af9decb4a864aac9094dc9925d3ab6f167fade76b3a3832c38953f0
+ 0923e123df0cc0f5551aad964c6934280f55388982694c60856076909faf2935
+ 98e7e2280c51e1c8c7e78d3065f2b4fdfefed3d2e85d0eace1f1ae54ed29434b
+ f1ecc4ce00b19d3a3e06cf6e04075656747034c1aa785499d9515d65be4f6eb7
+ 7a43ce6ff57019d6fbdee6525a4b3ab1eb339c232764fb9a5b12531e291f28d7
+ a0b75389e56c4b5e73ce25f046b0b42cad8747985dab5a275001c6382fed77c9
+ 6ef5adae12faf41d108743d2f8f0e7ee709986770103fa250bdd5b5c9547e65d
+ f253b60c5b3aba9f0817a08c2bf99fcaf42faa5ecc74a1625ae5835923080b52
+ f656761560fe08f71b95332baac0a93790e1a76ae3001f9361a3570538ad752c
+ faeba84c702803f693500bc48fc45cda35d176f61d269bcbfed22da893aadc41
+ ab2b868930e69ce3653f3ece81b51ef05aaf7310e945c72b76bbd654d4781433
+ 9877777fd3d128c01701a53825dd76872bb27e364db619ac0cc5eee4cd592c68
+ 08c3171e7119215d1cb1bf2b0239b2f46f920512d47df0cb74ad769649c9f0aa
+ 231b3ef4d9c9873c83e9ad982c59b5f483ce356a369ece2f1e6f109848a40107"

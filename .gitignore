@@ -303,6 +303,7 @@
 !/srcpkgs/pop-sounds-theme
 !/srcpkgs/proxelar
 !/srcpkgs/python3-anysqlite
+!/srcpkgs/python3-fakeredis
 !/srcpkgs/python3-geographiclib
 !/srcpkgs/python3-geopy
 !/srcpkgs/python3-hishel

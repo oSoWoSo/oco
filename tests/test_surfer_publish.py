@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import plistlib
 import subprocess
 import tempfile
 import unittest
@@ -189,6 +190,164 @@ class PublicationCreationTests(unittest.TestCase):
         self.assertTrue(manifest["update_feed"])
         self.assertTrue(manifest["update_main_index"])
         self.assertEqual(validator.validate(self.root, "testing"), manifest)
+
+
+class PublicationPruningTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.remote = self.root / "remote"
+        self.source = self.root / "extra"
+        self.git("init", "-q", "-b", "OCO", str(self.remote), cwd=self.root)
+        self.commit_template("zalos")
+        self.git("branch", "testing")
+        self.git("clone", "-q", "--depth=1", self.remote.as_uri(), str(self.source))
+        # Stub signing and capture the policy passed to each ocoman invocation.
+        (self.source / "lib").mkdir()
+        (self.source / "lib/oco-key.sh").write_text("oco_key_write() { :; }\nxbps-rindex() { :; }\n")
+        writer = self.source / "ocoman"
+        writer.write_text('#!/usr/bin/env bash\necho "$ARCH:${SURF_SKIP_PRUNE:-}:$SURF_PURGE_PACKAGES" >> ../calls\n')
+        writer.chmod(0o755)
+        # The writer runs from the CI-scripts checkout, like $GITHUB_WORKSPACE.
+        tool = self.root / "tools/build/check-publish-sources.py"
+        tool.parent.mkdir(parents=True)
+        tool.write_bytes((ROOT / "tools/build/check-publish-sources.py").read_bytes())
+
+    def git(self, *args, cwd=None):
+        return subprocess.check_output(["git", *args], cwd=cwd or self.remote, text=True).strip()
+
+    def commit_template(self, name):
+        template = self.remote / "srcpkgs" / name / "template"
+        template.parent.mkdir(parents=True)
+        template.touch()
+        self.git("add", "srcpkgs")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", name)
+
+    def publish(self, **overrides):
+        env = dict(PATH=os.environ["PATH"], GITHUB_WORKSPACE=str(self.root), RUNNER_TEMP=str(self.root),
+                   DESTINATION="production", ARCHES="aarch64", SKIP_PRUNE="false")
+        env.update(overrides)
+        return subprocess.run(["bash", str(ROOT / ".github/scripts/write-surfer-publish.sh")],
+                              cwd=self.root, env=env, text=True, capture_output=True)
+
+    def test_slow_build_still_publishes_without_pruning_newer_packages(self):
+        self.commit_template("xdg-desktop-portal-noctalia")
+        result = self.publish(ARCHES="aarch64 x86_64")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "calls").read_text().splitlines(), ["aarch64:1:", "x86_64:1:"])
+        self.assertFalse((self.source / "srcpkgs/xdg-desktop-portal-noctalia").exists())
+
+    def test_current_production_cleanup_still_prunes_all_arches(self):
+        result = self.publish(ARCHES="", AUTO_DETECT_PURGE="true")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "calls").read_text().splitlines(), [
+            "x86_64::", "x86_64-musl::", "aarch64::", "aarch64-musl::",
+        ])
+
+    def test_sparse_testing_publication_never_prunes_or_requires_a_fetch(self):
+        self.git("branch", "-D", "testing")
+        result = self.publish(DESTINATION="testing", SKIP_PRUNE="true")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "calls").read_text(), "aarch64:1:\n")
+
+    def test_current_testing_source_prunes_independently_of_production(self):
+        self.commit_template("new-production-package")
+        result = self.publish(DESTINATION="testing")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "calls").read_text(), "aarch64::\n")
+
+    def test_stale_removal_only_purges_names_still_missing_at_tip(self):
+        self.commit_template("restored")
+        result = self.publish(ARCHES="", PURGES="gone restored")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "calls").read_text().splitlines(), [
+            "x86_64:1:gone", "x86_64-musl:1:gone", "aarch64:1:gone", "aarch64-musl:1:gone",
+        ])
+
+    def test_missing_canonical_ref_stops_before_writing(self):
+        self.git("branch", "-D", "testing")
+        result = self.publish(DESTINATION="testing")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.root / "calls").exists())
+
+    def test_stale_automatic_cleanup_requires_a_fresh_request(self):
+        self.commit_template("new-package")
+        result = self.publish(ARCHES="", AUTO_DETECT_PURGE="true")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.root / "calls").exists())
+
+    def make_archive(self, pkgname, version, sourcepkg, arch="aarch64"):
+        """Write a real XBPS archive whose props.plist names its template."""
+        folder = self.root / "publication/packages" / arch
+        folder.mkdir(parents=True, exist_ok=True)
+        archive = folder / f"{pkgname}-{version}.{arch}.xbps"
+        properties = {
+            "pkgname": pkgname, "sourcepkg": sourcepkg,
+            "pkgver": f"{pkgname}-{version}", "version": version,
+            "architecture": arch,
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "props.plist").write_bytes(plistlib.dumps(properties, fmt=plistlib.FMT_XML))
+            subprocess.run(["tar", "--zstd", "-cf", str(archive), "-C", tmp, "./props.plist"],
+                           check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        return archive
+
+    def published(self):
+        return sorted(p.name for p in (self.root / "publication/packages/aarch64").glob("*.xbps"))
+
+    def test_stale_binary_of_a_removed_package_is_not_published(self):
+        # Built while the template existed; the canonical branch then dropped it.
+        self.commit_template("removed-package")
+        self.make_archive("removed-package", "1.0_1", "removed-package")
+        self.git("rm", "-q", "-r", "srcpkgs/removed-package")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "drop")
+        result = self.publish()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.published(), [])
+        self.assertIn("no template", result.stdout + result.stderr)
+
+    def test_stale_binary_of_a_superseded_version_is_not_published(self):
+        self.make_archive("zalos", "1.5.2_1", "zalos")
+        (self.remote / "srcpkgs/zalos/template").write_text("pkgname=zalos\nversion=1.5.3\nrevision=1\n")
+        self.git("add", "srcpkgs")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "zalos 1.5.3")
+        result = self.publish()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.published(), [])
+
+    def test_subpackage_missing_from_the_canonical_template_is_not_published(self):
+        # The source stays at the same version; only the subpackage disappears.
+        (self.remote / "srcpkgs/zalos/template").write_text("pkgname=zalos\nversion=1.5.3\nrevision=1\n")
+        self.git("add", "srcpkgs")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "zalos 1.5.3")
+        self.make_archive("zalos-devel", "1.5.3_1", "zalos")
+        result = self.publish()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.published(), [])
+        self.assertIn("no longer builds zalos-devel", result.stdout + result.stderr)
+
+    def test_subpackage_still_declared_by_the_template_is_published(self):
+        (self.remote / "srcpkgs/zalos/template").write_text(
+            "pkgname=zalos\nversion=1.5.3\nrevision=1\n\n"
+            "zalos-devel_package() {\n\tdepends=\"${sourcepkg}>=${version}_${revision}\"\n}\n"
+        )
+        self.git("add", "srcpkgs")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "track devel")
+        self.make_archive("zalos-devel", "1.5.3_1", "zalos")
+        result = self.publish()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.published(), ["zalos-devel-1.5.3_1.aarch64.xbps"])
+
+    def test_binary_matching_the_canonical_template_is_published(self):
+        self.make_archive("zalos", "1.5.3_1", "zalos")
+        (self.remote / "srcpkgs/zalos/template").write_text("pkgname=zalos\nversion=1.5.3\nrevision=1\n")
+        self.git("add", "srcpkgs")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "zalos 1.5.3")
+        result = self.publish()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.published(), ["zalos-1.5.3_1.aarch64.xbps"])
+
 
 
 class MetadataPublicationTests(unittest.TestCase):

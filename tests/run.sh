@@ -486,7 +486,7 @@ fi
 
 it 'old package versions are deleted only after index upload'
 _idx_upload_line=$(printf '%s' "$_DOUPLOAD" | grep -n 'upload_file "$_file" "${_arch_dir}"' | tail -n1 | cut -d: -f1)
-_old_delete_line=$(printf '%s' "$_DOUPLOAD" | grep -n 'Cleaning old package versions from remote' | cut -d: -f1)
+_old_delete_line=$(printf '%s' "$_DOUPLOAD" | grep -n 'gc_old_versions' | head -n1 | cut -d: -f1)
 if [ -n "$_idx_upload_line" ] && [ -n "$_old_delete_line" ] && [ "$_old_delete_line" -gt "$_idx_upload_line" ]; then
 	assert_eq 'ok' 'ok'
 else
@@ -522,6 +522,118 @@ else
         assert_eq "snapshot at ${_snap_line}, strip at ${_strip_line}" 'ok'
 fi
 assert_eq "$(printf '%s\n' "$_DOUPLOAD" | grep -c '_pre_index_list=\$(mktemp)')" '1'
+
+echo '== old-version garbage collection =='
+
+eval "$(awk '
+	/^pkg_version_is_older\(\)/ {p=1}
+	/^indexed_pkgver\(\)/      {p=1}
+	/^gc_old_versions\(\)/     {p=1}
+	p {print}
+	p && /^}$/           {p=0}
+' "$SCRIPT_DIR/ocoman")"
+
+it 'the GC helpers were extracted'
+assert_rc "$(command -v gc_old_versions >/dev/null 2>&1; echo $?)" '0'
+
+_xh_stub_dir=''
+if ! command -v xbps-uhelper >/dev/null 2>&1; then
+	_xh_stub_dir=$(mktemp -d)
+	cat >"$_xh_stub_dir/xbps-uhelper" <<'STUB'
+#!/bin/sh
+case "${1:-}" in
+cmpver)
+	[ "$2" = "$3" ] && exit 0
+	[ "$(printf '%s\n%s\n' "$2" "$3" | sort -V | head -n1)" = "$2" ] && exit 255
+	exit 1
+	;;
+binpkgver)
+	name=${2%.xbps}
+	[ "$name" = "$2" ] || name=${name%.*}
+	ver=${name##*-}
+	printf '%s\n' "${name%-"$ver"}-$ver"
+	;;
+*) exit 1 ;;
+esac
+STUB
+	chmod +x "$_xh_stub_dir/xbps-uhelper"
+	PATH="$_xh_stub_dir:$PATH"
+	export PATH
+fi
+
+it 'an older remote version is collected'
+(pkg_version_is_older '1.5.3_1' '1.5.2_1')
+assert_rc $? 0
+
+it 'an older revision of the same version is collected'
+(pkg_version_is_older '1.5.3_2' '1.5.3_1')
+assert_rc $? 0
+
+it 'a newer remote version is kept'
+(pkg_version_is_older '1.5.2_1' '1.5.3_1')
+assert_rc $? 1
+
+it 'an identical version is kept'
+(pkg_version_is_older '1.5.3_1' '1.5.3_1')
+assert_rc $? 1
+
+it 'an unparsable version is kept'
+(pkg_version_is_older '1.5.3_1' '')
+assert_rc $? 1
+
+_gc_dir=$(mktemp -d)
+_GC_DELETED=$(mktemp)
+delete_remote() { printf '%s\n' "$1" >>"$_GC_DELETED"; }
+_gc_repodata() { # $1 package name, $2 pkgver it advertises
+	python3 -c 'import plistlib,sys; open(sys.argv[1],"wb").write(plistlib.dumps({sys.argv[2]:{"pkgver":sys.argv[3]}}, fmt=plistlib.FMT_XML))' \
+		"$_gc_dir/index.plist" "$1" "$2"
+	tar -cf "$_gc_dir/x86_64-repodata" -C "$_gc_dir" index.plist
+}
+_gc_run() { # $1 remote list
+	(
+		cd "$_gc_dir" || exit 1
+		ARCH=x86_64 REPODATA_DUMP_PY="$SCRIPT_DIR/tools/repository/repodata-dump.py" \
+			gc_old_versions "$1"
+	) >/dev/null 2>&1
+}
+
+: >"$_gc_dir/zalos-1.5.2_1.x86_64.xbps"
+_gc_repodata zalos 'zalos-1.5.3_1'
+OLD_REMOTE=$(printf '%s\n' 'zalos-1.5.3_1.x86_64.xbps' 'zalos-1.5.2_1.x86_64.xbps')
+: >"$_GC_DELETED"
+_gc_run "$OLD_REMOTE"
+it 'a late build never deletes the version the index advertises'
+assert_eq "$(wc -c <"$_GC_DELETED" | tr -d ' ')" '0'
+
+_gc_repodata zalos 'zalos-1.5.2_1'
+: >"$_GC_DELETED"
+_gc_run "$OLD_REMOTE"
+it '...nor a newer one when the older build is committed instead'
+assert_eq "$(wc -c <"$_GC_DELETED" | tr -d ' ')" '0'
+
+_gc_repodata zalos 'zalos-2.0_1'
+rm -f "$_gc_dir/zalos-1.5.2_1.x86_64.xbps"
+: >"$_gc_dir/zalos-2.0_1.x86_64.xbps"
+: >"$_GC_DELETED"
+_gc_run "$(printf '%s\n' 'zalos-2.0_1.x86_64.xbps' 'zalos-1.9_1.x86_64.xbps')"
+it 'the genuinely superseded file and its signature are deleted'
+assert_eq "$(sort "$_GC_DELETED" | tr '\n' ' ')" '/x86_64/zalos-1.9_1.x86_64.xbps /x86_64/zalos-1.9_1.x86_64.xbps.sig2 '
+
+rm -f "$_gc_dir/x86_64-repodata" "$_gc_dir"/zalos-*.x86_64.xbps
+: >"$_gc_dir/zalos-1.5.2_1.x86_64.xbps"
+: >"$_GC_DELETED"
+_gc_run "$OLD_REMOTE"
+it 'without any repodata the archive version is used, still keeping the newer'
+assert_eq "$(wc -c <"$_GC_DELETED" | tr -d ' ')" '0'
+
+rm -rf "$_gc_dir" "$_GC_DELETED"
+[ -z "$_xh_stub_dir" ] || rm -rf "$_xh_stub_dir"
+
+eval "$(awk '
+	/^delete_remote\(\)/ {p=1}
+	p {print}
+	p && /^}$/           {p=0}
+' "$SCRIPT_DIR/ocoman")"
 
 echo '== init destination safety =='
 eval "$(awk '

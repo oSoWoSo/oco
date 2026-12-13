@@ -18,6 +18,7 @@ SRCPKGS='srcpkgs'
 TEMPLATES_LIST='/tmp/oco-templates-list'
 REPODATA_LIST_PY="${SCRIPT_DIR}/tools/repository/repodata-list.py"
 REPODATA_STRIP_PY="${SCRIPT_DIR}/tools/repository/repodata-strip.py"
+REPODATA_DUMP_PY="${SCRIPT_DIR}/tools/repository/repodata-dump.py"
 REPODATA_CLEAN_STAGE_PY="${SCRIPT_DIR}/tools/repository/repodata-clean-stage.py"
 FEED_OPML="${SCRIPT_DIR}/config/feed.opml"
 NVCONF="${SCRIPT_DIR}/.nvchecker/nvchecker.toml"
@@ -435,6 +436,67 @@ pkg_name() {
 	# Fallback parser: name-version_revision -> drop last `-segment`
 	_pn_ver="${_pn_in##*-}"
 	printf '%s' "${_pn_in%-"${_pn_ver}"}"
+}
+
+pkg_version_is_older() {
+	[ -n "${1:-}" ] && [ -n "${2:-}" ] || return 1
+	[ "$1" = "$2" ] && return 1
+	if command -v xbps-uhelper >/dev/null 2>&1; then
+		# cmpver exits 255 (-1) when the first version is older, 1 when newer.
+		xbps-uhelper cmpver "$2" "$1" >/dev/null 2>&1
+		_pvio_rc=$?
+		[ "$_pvio_rc" -eq 255 ] && return 0
+		return 1
+	fi
+	# Without xbps-uhelper the comparison cannot be trusted; keep the file.
+	return 1
+}
+
+indexed_pkgver() {
+	_ipv_repodata="${1:-}"
+	_ipv_name="${2:-}"
+	[ -f "$_ipv_repodata" ] && [ -n "$_ipv_name" ] || return 0
+	python3 "$REPODATA_DUMP_PY" "$_ipv_repodata" 2>/dev/null \
+		| awk -F '\t' -v n="$_ipv_name" 'NR>1 && $1==n {print $2; exit}'
+}
+
+gc_old_versions() {
+	_gcv_remote_list="${1:-}"
+	ls ./*."${ARCH}".xbps >/dev/null 2>&1 || return 0
+	echo '==> Cleaning old package versions from remote'
+	for _new_pkg in ./*."${ARCH}".xbps; do
+		[ -f "$_new_pkg" ] || continue
+		_new_basename=$(basename "$_new_pkg")
+		_name=$(pkg_name "${_new_basename%.xbps}")
+		if [ -f "${ARCH}-repodata" ]; then
+			_new_ver=$(indexed_pkgver "${ARCH}-repodata" "$_name")
+			if [ -z "$_new_ver" ]; then
+				# Not committed to the index: it still advertises the copy on
+				# the remote, so that copy must survive.
+				echo "  Keeping $_name: replacement is not in the index"
+				continue
+			fi
+		else
+			_new_ver=$(xbps-uhelper binpkgver "$_new_basename" 2>/dev/null || true)
+		fi
+		printf '%s\n' "$_gcv_remote_list" | while IFS= read -r _old_pkg; do
+			case "$_old_pkg" in
+				"${_name}-"[0-9]*) ;;
+				*) continue ;;
+			esac
+			_old_pkg_name=$(pkg_name "${_old_pkg%.xbps}")
+			[ "$_old_pkg_name" = "$_name" ] || continue
+			[ "$_old_pkg" = "$_new_basename" ] && continue
+			_old_ver=$(xbps-uhelper binpkgver "$_old_pkg" 2>/dev/null || true)
+			if ! pkg_version_is_older "$_new_ver" "$_old_ver"; then
+				echo "  Keeping newer/unknown version: $_old_pkg"
+				continue
+			fi
+			echo "  Deleting old: $_old_pkg"
+			delete_remote "/${ARCH}/${_old_pkg}"
+			delete_remote "/${ARCH}/${_old_pkg}.sig2"
+		done
+	done
 }
 
 # List packages PUBLISHED at the public URL for <arch>, one name per line.
@@ -1383,26 +1445,7 @@ do_upload() {
 
 		# Garbage-collect old versions only after every replacement package and
 		# the updated index have been successfully published.
-		if ls ./*."${ARCH}".xbps >/dev/null 2>&1; then
-			echo '==> Cleaning old package versions from remote'
-			for _new_pkg in ./*."${ARCH}".xbps; do
-				[ -f "$_new_pkg" ] || continue
-				_new_basename=$(basename "$_new_pkg")
-				_name=$(pkg_name "${_new_basename%.xbps}")
-				printf '%s\n' "$_remote_list" | while IFS= read -r _old_pkg; do
-					case "$_old_pkg" in
-						"${_name}-"[0-9]*) ;;
-						*) continue ;;
-					esac
-					_old_pkg_name=$(pkg_name "${_old_pkg%.xbps}")
-					[ "$_old_pkg_name" = "$_name" ] || continue
-					[ "$_old_pkg" = "$_new_basename" ] && continue
-					echo "  Deleting old: $_old_pkg"
-					delete_remote "${_arch_dir}/${_old_pkg}"
-					delete_remote "${_arch_dir}/${_old_pkg}.sig2"
-				done
-			done
-		fi
+		gc_old_versions "$_remote_list"
 
 		# Safe only now: the index no longer references these files.
 		delete_orphan_files "${PWD}/orphans.txt" "$_remote_list"

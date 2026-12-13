@@ -87,9 +87,26 @@ restrictions, validates the request before and after checking out its source,
 and queues writes per destination with `concurrency.queue: max`. Preserve this
 queue so pending publications cannot be discarded.
 
-Production requires a trusted OCO source. Testing publications from sparse
-feature branches do not prune canonical packages. Removal-only requests do not
-update the build feed.
+Production requires a trusted OCO source. The queue orders writers, not commits.
+Before pruning, the writer fetches the destination branch (`OCO` or `testing`)
+without changing the validated source checkout. Only a matching tip may prune
+orphans. Older builds still publish their binaries, but skip automatic pruning
+and drop named removals that are present again at the tip. Dispatch stale
+automatic cleanup requests again from the current tip. If the fetch fails, the
+writer stops before signing or uploading. Sparse testing publications continue
+to skip pruning. Removal-only requests do not update the build feed.
+
+An older build's checkout also cannot know which packages the branch added or
+dropped meanwhile, so the writer validates every artifact against the tip with
+`tools/build/check-publish-sources.py` and discards the ones whose `sourcepkg`
+has no template there, whose subpackage the template no longer declares, or
+whose version it has since superseded. That is what keeps a slow build from
+resurrecting a removed package.
+
+`ocoman` never deletes a remote file by package name alone: old-version
+garbage collection only removes files strictly older than the version being
+published (`pkg_version_is_older`), so a late build cannot delete the binary the
+live index still advertises.
 
 The ordinary publication chain uses `!cancelled()` and explicit successful
 dependency results. Keep these conditions: `sync-testing` is intentionally

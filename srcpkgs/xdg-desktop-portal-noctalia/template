@@ -1,0 +1,34 @@
+# Template file for 'xdg-desktop-portal-noctalia'
+pkgname=xdg-desktop-portal-noctalia
+version=0.1.0
+revision=1
+build_style=meson
+configure_args="$(vopt_bool dialog) $(vopt_bool print)"
+hostmakedepends="pkgconf $(vopt_if dialog wayland-devel)"
+makedepends="libglib-devel json-c++
+ $(vopt_if dialog 'MesaLib-devel wayland-devel wayland-protocols freetype-devel
+ fontconfig-devel cairo-devel pango-devel harfbuzz-devel libxkbcommon-devel stb
+ tomlplusplus-devel librsvg-devel libwebp-devel libjxl-devel')
+ $(vopt_if print cups-devel)"
+depends="xdg-desktop-portal"
+short_desc="Noctalia portal backend for xdg-desktop-portal"
+maintainer="Coolllyn <leanhduc673@gmail.com>"
+license="MIT"
+homepage="https://github.com/MarkusVolk/xdg-desktop-portal-noctalia"
+distfiles="https://github.com/MarkusVolk/xdg-desktop-portal-noctalia/archive/refs/tags/v${version}.tar.gz"
+checksum=ce775014ff82dc84056f1044ae6a508528944cc12c4318157588f34622551467
+
+build_options="dialog print"
+build_options_default="dialog print"
+desc_option_dialog="Build the Wayland dialog helper (Access, AppChooser portals)"
+desc_option_print="Build the print portal"
+
+if [ "$XBPS_CHECK_PKGS" ]; then
+	configure_args+=" -Dtests=true"
+else
+	configure_args+=" -Dtests=false"
+fi
+
+post_install() {
+	vlicense LICENSE
+}

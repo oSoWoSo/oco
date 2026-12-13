@@ -388,6 +388,7 @@
 !/srcpkgs/wuffs
 !/srcpkgs/xdg-desktop-portal-cosmic
 !/srcpkgs/xdg-desktop-portal-hyprland
+!/srcpkgs/xdg-desktop-portal-noctalia
 !/srcpkgs/xlibre
 !/srcpkgs/xlibre-apps
 !/srcpkgs/xlibre-input-drivers

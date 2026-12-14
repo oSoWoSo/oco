@@ -57,6 +57,17 @@ Check the release run for the publication result.
 Testing-targeted autobump PRs are handled by `testing-merge.yml` without a
 production release. `sync-testing.yml` synchronizes their base before building.
 
+### Compatibility builds
+
+With automatic runner selection, `build.yml` also cross-builds changed packages
+for `i686`, `armv6l`, `armv6l-musl`, `armv7l` and `armv7l-musl` where the templates
+allow the target. Templates declared native-only (`nocross`) are left out.
+These jobs do not run target-side tests, upload release artifacts or participate
+in the build gate. Failures are visible in Actions but do not block publication.
+Autobump release and testing merge still start on workflow completion, so they
+wait for the compatibility jobs to finish. Explicit runner selections keep
+their existing matrix.
+
 ### Binary dependencies
 
 Builds from `refs/heads/testing` and PRs targeting `testing` prefer testing binary

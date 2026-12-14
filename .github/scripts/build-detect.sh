@@ -276,8 +276,8 @@ if [ -n "$removed" ]; then
 fi
 
 arch_needed() {
-	local target="$1"
-	for pkg in $packages; do
+	local target="$1" candidates="${2-$packages}"
+	for pkg in $candidates; do
 		pkg_arch_ok "$pkg" "$target" && return 0
 	done
 	return 1
@@ -376,3 +376,27 @@ auto | *)
 	;;
 esac
 echo "matrix={\"config\":[${matrix_configs}]}" >>"$GITHUB_OUTPUT"
+
+# Keep unshipped targets out of the required matrix and autobump release plan.
+compatibility_matrix=""
+compatibility_packages=""
+if [ "$_RUNNER" = auto ]; then
+	for pkg in $packages; do
+		grep -q '^nocross=' "srcpkgs/$pkg/template" && continue
+		compatibility_packages="${compatibility_packages:+$compatibility_packages }$pkg"
+	done
+	matrix_configs=""
+	for arch in i686 armv6l armv6l-musl armv7l armv7l-musl; do
+		arch_needed "$arch" "$compatibility_packages" || continue
+		case "$arch" in
+		*-musl) host=x86_64-musl ;;
+		*) host=x86_64 ;;
+		esac
+		add_cfg "$arch" "$host" "ubuntu-latest" "linux/amd64" 0 false
+	done
+	if [ -n "$matrix_configs" ]; then
+		compatibility_matrix="{\"config\":[${matrix_configs}]}"
+	fi
+fi
+printf 'compatibility_matrix=%s\ncompatibility_packages=%s\n' \
+	"$compatibility_matrix" "$compatibility_packages" >>"$GITHUB_OUTPUT"

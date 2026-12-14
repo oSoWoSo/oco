@@ -3,8 +3,11 @@
 Workflow definitions live in `.github/workflows/`. Edit them directly.
 `./ocoman -u` updates the package list and refreshes existing Git OSV identities
 when a template unambiguously uses a tag archive from the same GitHub repository.
-Review and commit any changes to `config/osv-identities.json` with the template
-update. Ambiguous sources and manually curated identities are not rewritten.
+It also refreshes the template evidence (`source_url`) of ecosystem package
+identities when the template's distfile moves, without changing the reviewed
+OSV identity. Review and commit any changes to `config/osv-identities.json` with
+the template update. Ambiguous sources and manually curated identities are not
+rewritten.
 
 ## Repository layout
 

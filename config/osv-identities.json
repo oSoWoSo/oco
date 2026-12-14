@@ -937,7 +937,7 @@
       "ecosystem": "PyPI",
       "name": "linkify-it-py",
       "source_template": "srcpkgs/python3-linkify-it-py/template",
-      "source_url": "${PYPI_SITE}/l/linkify_it_py/linkify_it_py-${version}.tar.gz"
+      "source_url": "https://github.com/tsutsu3/linkify-it-py/archive/refs/tags/v${version}.tar.gz"
     },
     "python3-structlog": {
       "type": "git",

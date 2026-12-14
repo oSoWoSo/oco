@@ -358,6 +358,11 @@ def test_ocoman_update_refreshes_reviewed_git_tags():
                                  ' https://github.com/other/assets/archive/refs/tags/${_assetver}.tar.gz"\n'),
         }
         template("unmapped", f'distfiles="{new_url}"\n')
+        pypi_url = "${PYPI_SITE}/l/l/linkify_it_py/linkify_it_py-${version}.tar.gz"
+        pypi_moved = template("pypi-moved", f'distfiles="{new_url}"\n')
+        pypi_renamed = template("pypi-renamed", f'distfiles="{new_url}>src.tar.gz"\n')
+        pypi_ambiguous = template("pypi-ambiguous", f'distfiles="{new_url} {old_url}"\n')
+        pypi_dynamic = template("pypi-dynamic", f'distfiles="{new_url}"\n  distfiles+=" $extra"\n')
         entries = {
             package: {"type": "git", "repo": upstream + ".git", "version_tag": "{version}",
                       "source_template": path, "source_url": old_url}
@@ -366,6 +371,18 @@ def test_ocoman_update_refreshes_reviewed_git_tags():
         entries["manual"]["version_tag"] = "release-{version}"
         entries["changed-homepage"]["source_url"] = "${homepage}/archive/refs/tags/${version}.tar.gz"
         entries["pypi"] = {"type": "package", "ecosystem": "PyPI", "name": "reviewed-only"}
+        entries["pypi-moved"] = {"type": "package", "ecosystem": "PyPI",
+                                 "name": "linkify-it-py", "source_template": pypi_moved,
+                                 "source_url": pypi_url}
+        entries["pypi-renamed"] = {"type": "package", "ecosystem": "PyPI",
+                                   "name": "demo-renamed", "source_template": pypi_renamed,
+                                   "source_url": pypi_url}
+        entries["pypi-ambiguous"] = {"type": "package", "ecosystem": "PyPI",
+                                     "name": "demo-ambiguous", "source_template": pypi_ambiguous,
+                                     "source_url": pypi_url}
+        entries["pypi-dynamic"] = {"type": "package", "ecosystem": "npm",
+                                   "name": "demo-dynamic", "source_template": pypi_dynamic,
+                                   "source_url": pypi_url}
         mapping.write_text(json.dumps({"packages": entries}, indent=2) + "\n")
 
         def update():
@@ -377,12 +394,14 @@ def test_ocoman_update_refreshes_reviewed_git_tags():
         assert osv.load_identity(mapping, name, "0.38.0")["version"] == "v0.38.0"
         for package in (name, "changed-homepage"):
             entries[package].update(source_url=new_url, version_tag="v{version}")
+        for package in ("pypi-moved", "pypi-renamed"):
+            entries[package]["source_url"] = new_url
         entries["homepage"].update(source_url="${homepage}/archive/refs/tags/v${version}.tar.gz",
                                    version_tag="v{version}")
         assert json.loads(mapping.read_text())["packages"] == entries
         for skipped in ("mirror", "ambiguous", "dynamic", "manual", "conditional", "mixed-case",
                         "moving-asset", "late-homepage", "dynamic-mirror", "dynamic-normalization",
-                        "quoted-comment", "dynamic-rename"):
+                        "quoted-comment", "dynamic-rename", "pypi-ambiguous", "pypi-dynamic"):
             assert skipped in result.stderr, result.stderr
         content = mapping.read_bytes()
         timestamp = mapping.stat().st_mtime_ns

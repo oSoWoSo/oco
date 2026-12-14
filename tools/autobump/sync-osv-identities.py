@@ -58,6 +58,29 @@ def archive_tag(url, upstream, homepage):
     return None
 
 
+def template_distfiles(root, package, entry):
+    relative = f"srcpkgs/{package}/template"
+    path = root / relative
+    if entry.get("source_template") != relative or path.resolve() != path or not path.is_file():
+        return None
+    return source_preamble(path.read_text(encoding="utf-8"))[1]
+
+
+def refreshed_package_source(root, package, entry):
+    current = entry.get("source_url")
+    if not isinstance(current, str):
+        return None
+    distfiles = template_distfiles(root, package, entry)
+    if not distfiles:
+        return None
+    if current in " ".join(distfiles):
+        return current
+    if len(distfiles) != 1:
+        return None
+    url = distfiles[0].partition(">")[0]
+    return url or None
+
+
 def refreshed_source(root, package, entry):
     upstream = entry.get("repo", "").removesuffix(".git")
     if not GITHUB_REPO.fullmatch(upstream):
@@ -99,14 +122,23 @@ def refresh(root):
     data = json.loads(mapping.read_text(encoding="utf-8"))
     updated = []
     for package, entry in data["packages"].items():
-        if entry["type"] != "git":
-            continue
-        candidate = refreshed_source(root, package, entry)
-        if candidate is None:
-            print(f"OSV: {package}: cannot safely refresh reviewed Git identity", file=sys.stderr)
-        elif candidate != (entry["source_url"], entry["version_tag"]):
-            entry["source_url"], entry["version_tag"] = candidate
-            updated.append(package)
+        if entry["type"] == "git":
+            candidate = refreshed_source(root, package, entry)
+            if candidate is None:
+                print(f"OSV: {package}: cannot safely refresh reviewed Git identity", file=sys.stderr)
+            elif candidate != (entry["source_url"], entry["version_tag"]):
+                entry["source_url"], entry["version_tag"] = candidate
+                updated.append(package)
+        elif entry["type"] == "package":
+            if "source_template" not in entry and "source_url" not in entry:
+                continue
+            candidate = refreshed_package_source(root, package, entry)
+            if candidate is None:
+                print(f"OSV: {package}: cannot safely refresh reviewed package evidence",
+                      file=sys.stderr)
+            elif candidate != entry["source_url"]:
+                entry["source_url"] = candidate
+                updated.append(package)
 
     if not updated:
         return

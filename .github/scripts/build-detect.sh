@@ -388,11 +388,7 @@ if [ "$_RUNNER" = auto ]; then
 	matrix_configs=""
 	for arch in i686 armv6l armv6l-musl armv7l armv7l-musl; do
 		arch_needed "$arch" "$compatibility_packages" || continue
-		case "$arch" in
-		*-musl) host=x86_64-musl ;;
-		*) host=x86_64 ;;
-		esac
-		add_cfg "$arch" "$host" "ubuntu-latest" "linux/amd64" 0 false
+		add_cfg "$arch" "x86_64" "ubuntu-latest" "linux/amd64" 0 false
 	done
 	if [ -n "$matrix_configs" ]; then
 		compatibility_matrix="{\"config\":[${matrix_configs}]}"

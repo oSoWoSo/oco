@@ -145,9 +145,9 @@ class BuildDetectTests(unittest.TestCase):
         self.assertCountEqual([(row["arch"], row["host"], row["test"]) for row in compatibility], [
             ("i686", "x86_64", 0),
             ("armv6l", "x86_64", 0),
-            ("armv6l-musl", "x86_64-musl", 0),
+            ("armv6l-musl", "x86_64", 0),
             ("armv7l", "x86_64", 0),
-            ("armv7l-musl", "x86_64-musl", 0),
+            ("armv7l-musl", "x86_64", 0),
         ])
 
     def test_compatibility_only_runs_for_matching_templates_in_auto_mode(self):

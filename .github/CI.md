@@ -156,7 +156,7 @@ package repositories, signing metadata and public documents must be preserved.
 | `check-workflows.yml` | Audit external action versions |
 | `feed-update.yml` | Create and maintain feed-driven update issues |
 | `scan.yml` | Check upstream versions directly |
-| `vur-check.yml` | External VUR CI integration |
+| `vur-check.yml` | Manual template checks using external VUR CI |
 | `mirror.yml` | PR mirroring and build-result reporting |
 | `sync.yml` | Outbound branch mirrors |
 | `sync-codeberg-to-github.yml` | Inbound fast-forward synchronization with explicit force opt-in |

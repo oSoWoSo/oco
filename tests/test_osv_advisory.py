@@ -3,7 +3,10 @@
 
 import importlib.util
 import json
+import os
 from pathlib import Path
+import shutil
+import subprocess
 import tempfile
 from urllib.error import URLError
 
@@ -304,6 +307,90 @@ def test_repository_mappings_have_template_evidence_and_valid_identity_schema():
                                     if entry["type"] == "git" else "1.2.3")
 
 
+def test_ocoman_update_refreshes_reviewed_git_tags():
+    with tempfile.TemporaryDirectory() as workdir:
+        repo = Path(workdir)
+        shutil.copy2(ROOT / "ocoman", repo / "ocoman")
+        (repo / "lib").symlink_to(ROOT / "lib", target_is_directory=True)
+        (repo / "tools").symlink_to(ROOT / "tools", target_is_directory=True)
+        (repo / ".gitignore").write_text("# Start of templates list\n")
+        subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+
+        def template(name, text):
+            path = repo / "srcpkgs" / name / "template"
+            path.parent.mkdir(parents=True)
+            path.write_text(text)
+            return f"srcpkgs/{name}/template"
+
+        mapping = repo / "config/osv-identities.json"
+        mapping.parent.mkdir()
+        upstream = "https://github.com/15r10nk/inline-snapshot"
+        old_url = upstream + "/archive/refs/tags/${version}.tar.gz"
+        new_url = upstream + "/archive/refs/tags/v${version}.tar.gz"
+        name = "python3-inline-snapshot"
+        paths = {
+            name: template(name, 'version=0.38.0\nconfigure_args="--flag \\\n --other-flag $(vopt_bool qt ENABLE_QT)"\n'
+                           'depends="$(vopt_if qt qt6-base)"\n'
+                           f'distfiles="{new_url}" # formerly distfiles="{old_url}"\n'),
+            "mirror": template("mirror", f'distfiles="{new_url.replace("15r10nk/", "other/")}"\n'),
+            "ambiguous": template("ambiguous", f'distfiles="{new_url} {old_url}"\n'),
+            "mixed-case": template("mixed-case", f'distfiles="{new_url} '
+                                   'https://github.com/15R10NK/Inline-Snapshot/archive/refs/tags/1.0.tar.gz"\n'),
+            "moving-asset": template("moving-asset", f'distfiles="{new_url} '
+                                     'https://github.com/other/assets/archive/refs/heads/main.tar.gz"\n'),
+            "dynamic": template("dynamic", f'distfiles="{new_url}"\n  distfiles+=" $extra"\n'),
+            "quoted-comment": template("quoted-comment", f'distfiles="{new_url}\n'
+                                      '# https://other.example/extra.tar.gz\n"\n'),
+            "dynamic-rename": template("dynamic-rename", f'_extra=" {old_url}"\n'
+                                       f'distfiles="{new_url}>src.tar.gz${{_extra}}"\n'),
+            "conditional": template("conditional", f'if false; then\ndistfiles="{new_url}"\nfi\n'),
+            "late-homepage": template("late-homepage", 'distfiles="${homepage}/archive/refs/tags/v${version}.tar.gz"\n'
+                                      f'homepage="{upstream}"\n'),
+            "dynamic-mirror": template("dynamic-mirror", f'distfiles="{new_url} https://other.example/$version.tar.gz"\n'),
+            "dynamic-normalization": template("dynamic-normalization", f'distfiles="{new_url} https://other.example/'
+                                               '${version//./-}.tar.gz"\n'),
+            "manual": template("manual", f'distfiles="{new_url}"\n'),
+            "changed-homepage": template("changed-homepage", 'homepage="https://project.example"\n'
+                                        f'distfiles="{new_url}"\n'),
+            "homepage": template("homepage", f'homepage="{upstream}"\n'
+                                 '_assetver=1\n'
+                                 'distfiles="${homepage}/archive/refs/tags/v${version}.tar.gz>name.tar.gz\n'
+                                 ' https://github.com/other/assets/archive/refs/tags/${_assetver}.tar.gz"\n'),
+        }
+        template("unmapped", f'distfiles="{new_url}"\n')
+        entries = {
+            package: {"type": "git", "repo": upstream + ".git", "version_tag": "{version}",
+                      "source_template": path, "source_url": old_url}
+            for package, path in paths.items()
+        }
+        entries["manual"]["version_tag"] = "release-{version}"
+        entries["changed-homepage"]["source_url"] = "${homepage}/archive/refs/tags/${version}.tar.gz"
+        entries["pypi"] = {"type": "package", "ecosystem": "PyPI", "name": "reviewed-only"}
+        mapping.write_text(json.dumps({"packages": entries}, indent=2) + "\n")
+
+        def update():
+            return subprocess.run(["./ocoman", "-u"], cwd=repo, text=True,
+                                  capture_output=True, check=True,
+                                  env={**os.environ, "TMPDIR": workdir})
+
+        result = update()
+        assert osv.load_identity(mapping, name, "0.38.0")["version"] == "v0.38.0"
+        for package in (name, "changed-homepage"):
+            entries[package].update(source_url=new_url, version_tag="v{version}")
+        entries["homepage"].update(source_url="${homepage}/archive/refs/tags/v${version}.tar.gz",
+                                   version_tag="v{version}")
+        assert json.loads(mapping.read_text())["packages"] == entries
+        for skipped in ("mirror", "ambiguous", "dynamic", "manual", "conditional", "mixed-case",
+                        "moving-asset", "late-homepage", "dynamic-mirror", "dynamic-normalization",
+                        "quoted-comment", "dynamic-rename"):
+            assert skipped in result.stderr, result.stderr
+        content = mapping.read_bytes()
+        timestamp = mapping.stat().st_mtime_ns
+        update()
+        assert mapping.read_bytes() == content
+        assert mapping.stat().st_mtime_ns == timestamp
+
+
 if __name__ == "__main__":
     for test in [test_findings_and_query_identity,
                  test_all_upstream_omits_version_and_marks_scope,
@@ -316,6 +403,7 @@ if __name__ == "__main__":
                  test_no_matches_and_unmapped_are_distinct,
                  test_git_identity_uses_only_reviewed_tag_template,
                  test_api_error_is_reported_not_clean, test_report_escapes_untrusted_fields,
-                 test_repository_mappings_have_template_evidence_and_valid_identity_schema]:
+                 test_repository_mappings_have_template_evidence_and_valid_identity_schema,
+                 test_ocoman_update_refreshes_reviewed_git_tags]:
         test()
     print("OSV advisory tests passed")

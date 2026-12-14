@@ -15,7 +15,7 @@ echo "SCRIPT_DIR = $SCRIPT_DIR"
 
 # --- Repo management ---
 SRCPKGS='srcpkgs'
-TEMPLATES_LIST='/tmp/oco-templates-list'
+TEMPLATES_LIST="${TMPDIR:-/tmp}/oco-templates-list"
 REPODATA_LIST_PY="${SCRIPT_DIR}/tools/repository/repodata-list.py"
 REPODATA_STRIP_PY="${SCRIPT_DIR}/tools/repository/repodata-strip.py"
 REPODATA_DUMP_PY="${SCRIPT_DIR}/tools/repository/repodata-dump.py"
@@ -2746,6 +2746,9 @@ main() {
 		generate_list
 		detect_changes
 		suggest_feeds
+		if [ -f "${SCRIPT_DIR}/config/osv-identities.json" ]; then
+			python3 "${SCRIPT_DIR}/tools/autobump/sync-osv-identities.py" "$SCRIPT_DIR" || return 1
+		fi
 	fi
 	if [ "$_do_web" = 1 ]; then
 		build_site

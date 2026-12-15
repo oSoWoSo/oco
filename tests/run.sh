@@ -1195,10 +1195,12 @@ assert_eq "$(grep '^packages=' "$_detect_wd/out-nopr/output" | cut -d= -f2-)" "$
 _run_detect_case manual-test 0000000000000000000000000000000000000000 refs/heads/OCO workflow_dispatch testing >/dev/null 2>&1
 it 'OCO manual dispatch can explicitly select testing'
 assert_eq "$(grep '^repository_prefix=' "$_detect_wd/out-manual-test/output" | cut -d= -f2-)" testing
+assert_eq "$(grep '^canonical_publish=' "$_detect_wd/out-manual-test/output" | cut -d= -f2-)" false
 
 _run_detect_case manual-prod 0000000000000000000000000000000000000000 refs/heads/OCO workflow_dispatch production >/dev/null 2>&1
 it 'OCO manual dispatch explicitly selecting production has empty prefix'
 assert_eq "$(grep '^repository_prefix=' "$_detect_wd/out-manual-prod/output" | cut -d= -f2-)" ''
+assert_eq "$(grep '^canonical_publish=' "$_detect_wd/out-manual-prod/output" | cut -d= -f2-)" true
 
 _run_detect_case dispatch 0000000000000000000000000000000000000000 refs/heads/OCO repository_dispatch production >/dev/null 2>&1
 it 'repository_dispatch defaults to testing even on OCO'

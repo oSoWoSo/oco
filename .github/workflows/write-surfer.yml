@@ -48,7 +48,7 @@ jobs:
           DESTINATION: ${{ inputs.destination }}
         run: bash .github/scripts/write-surfer-destination-guard.sh
 
-      - name: Restrict production writes to trusted OCO runs
+      - name: Restrict production writes to trusted OCO runs or explicit dispatch
         if: inputs.destination == 'production'
         env:
           EVENT_NAME: ${{ github.event_name }}

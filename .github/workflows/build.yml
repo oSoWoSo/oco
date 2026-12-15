@@ -58,7 +58,7 @@ on:
         required: false
         type: string
       publish_target:
-        description: 'Repository destination (OCO push is always production)'
+        description: 'Repository destination (OCO push is always production; explicit production dispatch is allowed from any branch)'
         required: false
         type: choice
         default: production
@@ -506,7 +506,7 @@ jobs:
     with:
       destination: ${{ needs.detect.outputs.publish_target }}
       artifact_name: surfer-publication
-      skip_prune: ${{ needs.detect.outputs.publish_target == 'testing' && needs.detect.outputs.canonical_publish != 'true' }}
+      skip_prune: ${{ needs.detect.outputs.canonical_publish != 'true' }}
     secrets: inherit
 
   close-update-issues:

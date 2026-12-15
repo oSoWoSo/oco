@@ -104,7 +104,10 @@ restrictions, validates the request before and after checking out its source,
 and queues writes per destination with `concurrency.queue: max`. Preserve this
 queue so pending publications cannot be discarded.
 
-Production requires a trusted OCO source. The queue orders writers, not commits.
+Production normally requires a trusted OCO source; the exception is an explicit
+`workflow_dispatch` with `publish_target: production`, which may publish from an
+autobump or feature branch. Such non-OCO publications are sparse and skip
+pruning and canonical-tip validation. The queue orders writers, not commits.
 Before pruning, the writer fetches the destination branch (`OCO` or `testing`)
 without changing the validated source checkout. Only a matching tip may prune
 orphans. Older builds still publish their binaries, but skip automatic pruning

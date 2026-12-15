@@ -346,6 +346,7 @@ nocross)
 	arch_needed "aarch64" && add_cfg "aarch64" "aarch64" "ubuntu-24.04-arm" "linux/arm64" 1 true
 	arch_needed "x86_64-musl" && add_cfg "x86_64-musl" "x86_64" "ubuntu-latest" "linux/amd64" 1 false
 	arch_needed "aarch64-musl" && add_cfg "aarch64-musl" "aarch64-musl" "ubuntu-24.04-arm" "linux/arm64" 1 true
+	arch_needed "i686" && add_cfg "i686" "x86_64" "ubuntu-latest" "linux/amd64" 1 false
 	if [ -z "$matrix_configs" ]; then
 		echo "Warning: no packages for any arch, defaulting to x86_64" >>"$GITHUB_STEP_SUMMARY"
 		add_cfg "x86_64" "x86_64" "ubuntu-latest" "linux/amd64" 1 false
@@ -372,6 +373,7 @@ auto | *)
 	needs_cross "aarch64-musl" && add_cfg "aarch64-musl" "x86_64" "ubuntu-latest" "linux/amd64" 0 false
 	needs_native "aarch64" && add_cfg "aarch64" "aarch64" "ubuntu-24.04-arm" "linux/arm64" 1 true
 	needs_native "aarch64-musl" && add_cfg "aarch64-musl" "aarch64-musl" "ubuntu-24.04-arm" "linux/arm64" 1 true
+	arch_needed "i686" && add_cfg "i686" "x86_64" "ubuntu-latest" "linux/amd64" 1 false
 	if [ -z "$matrix_configs" ]; then
 		echo "Warning: no arch matched package list, defaulting to x86_64" >>"$GITHUB_STEP_SUMMARY"
 		add_cfg "x86_64" "x86_64" "ubuntu-latest" "linux/amd64" 1 false
@@ -389,7 +391,7 @@ if [ "$_RUNNER" = auto ]; then
 		compatibility_packages="${compatibility_packages:+$compatibility_packages }$pkg"
 	done
 	matrix_configs=""
-	for arch in i686 armv6l armv6l-musl armv7l armv7l-musl; do
+	for arch in armv6l armv6l-musl armv7l armv7l-musl; do
 		arch_needed "$arch" "$compatibility_packages" || continue
 		add_cfg "$arch" "x86_64" "ubuntu-latest" "linux/amd64" 0 false
 	done

@@ -242,6 +242,8 @@
 !/srcpkgs/hyprwire
 !/srcpkgs/hyprwire-devel
 !/srcpkgs/iruka-xbps
+!/srcpkgs/jan
+!/srcpkgs/jan-desktop
 !/srcpkgs/kairo
 !/srcpkgs/kando
 !/srcpkgs/kernwatch

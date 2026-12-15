@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Jan
+Comment=Open source ChatGPT alternative that runs offline
+Exec=jan-desktop
+Icon=jan
+Terminal=false
+Type=Application
+Categories=Utility;

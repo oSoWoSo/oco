@@ -1,0 +1,111 @@
+# Template file for 'jan'
+pkgname=jan
+version=0.8.8
+revision=1
+archs="x86_64"
+hostmakedepends="rust cargo nodejs pkg-config curl perl git cmake shaderc"
+makedepends="libwebkit2gtk41-devel libayatana-appindicator-devel openssl-devel libgomp-devel
+ vulkan-loader-devel SPIRV-Headers"
+short_desc="Headless CLI for Jan, an open source ChatGPT alternative"
+maintainer="zenobit <zenobit@disroot.org>"
+license="Apache-2.0"
+homepage="https://github.com/janhq/jan"
+distfiles="https://github.com/janhq/jan/archive/refs/tags/v${version}.tar.gz"
+checksum=0f88916c38acf78c794b430b3c46729ec42e2617cfeba12644b664e1bdd1c35f
+nocross=yes
+
+_yarn_version=4.5.3
+
+_yarn() {
+	node "${wrksrc}/.yarn.cjs" "$@"
+}
+
+pre_build() {
+	# Upstream rewrites these versions in its release workflow (jq/ctoml),
+	# not in the tag: sync them so the UI and CLI report ${version}.
+	node -e "
+		const fs = require('fs');
+		for (const f of ['web-app/package.json', 'src-tauri/tauri.conf.json']) {
+			const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+			j.version = '${version}';
+			fs.writeFileSync(f, JSON.stringify(j, null, 2) + '\n');
+		}
+	"
+	sed -i "0,/^version = \".*\"/s//version = \"${version}\"/" \
+		src-tauri/Cargo.toml src-tauri/jan-cli/Cargo.toml
+
+	# Download yarn 4.x (corepack removed in Node.js 25+, void ships yarn 1.x)
+	if [ ! -f "${wrksrc}/.yarn.cjs" ]; then
+		curl -fsSL "https://repo.yarnpkg.com/${_yarn_version}/packages/yarnpkg-cli/bin/yarn.js" \
+			-o "${wrksrc}/.yarn.cjs"
+	fi
+	# Use the pinned Yarn for Makefile recipes without modifying the chroot's PATH globally.
+	local -x PATH="${wrksrc}/.xbps-bin:${PATH}"
+	mkdir -p .xbps-bin
+	cat > .xbps-bin/yarn <<-_WRAPPER
+	#!/usr/bin/env bash
+	exec node "${wrksrc}/.yarn.cjs" "\$@"
+	_WRAPPER
+	chmod +x .xbps-bin/yarn
+
+	# Build the Tauri plugin bindings and extensions before the web app.
+	make install-and-build
+	yarn build:icon
+	yarn copy:assets:tauri
+	# Tauri CLI exports TAURI_ENV_PLATFORM for beforeBuildCommand; we run
+	# build:web directly, so set it ourselves (otherwise IS_LINUX is false and
+	# the frameless window renders no close/minimize/maximize controls).
+	IS_TAURI=true TAURI_ENV_PLATFORM=linux yarn build:web
+}
+
+do_build() {
+	# Remove bundled binaries from tauri config (not needed for system package)
+	node -e "
+		const fs = require('fs');
+		const f = 'src-tauri/tauri.linux.conf.json';
+		const c = JSON.parse(fs.readFileSync(f, 'utf8'));
+		c.bundle.externalBin = [];
+		c.bundle.resources = ['resources/LICENSE'];
+		delete c.bundle.linux;
+		fs.writeFileSync(f, JSON.stringify(c, null, 2));
+	"
+
+	# Local inference worker (llama.cpp) plus its ggml shared libraries.
+	make build-engine
+
+	cargo build --release --manifest-path src-tauri/Cargo.toml
+
+	# The headless CLI is a standalone crate with its own feature set;
+	# .cargo/config.toml puts the binary in src-tauri/target/release too.
+	(
+		cd src-tauri/jan-cli
+		cargo build --release --no-default-features --features cli
+	)
+}
+
+do_check() {
+	_yarn test
+	cargo test --manifest-path src-tauri/Cargo.toml \
+		--no-default-features --features test-tauri -- --test-threads=1
+}
+
+do_install() {
+	vbin src-tauri/target/release/jan
+}
+
+jan-desktop_package() {
+	short_desc+=" - Desktop application"
+	depends="libwebkit2gtk41 libayatana-appindicator vulkan-loader"
+	pkg_install() {
+		vbin src-tauri/target/release/Jan-Desktop jan-desktop
+		vinstall src-tauri/icons/128x128.png 644 usr/share/icons/hicolor/128x128/apps jan.png
+		vinstall "${FILESDIR}/jan-desktop.desktop" 644 usr/share/applications
+		# Tauri's resource_dir() resolves to /usr/lib/Jan for a /usr/bin
+		# executable; the worker and its ggml modules must sit together.
+		vmkdir usr/lib/Jan/resources/bin
+		vinstall src-tauri/resources/bin/jan-llama-worker 755 usr/lib/Jan/resources/bin
+		for _lib in src-tauri/resources/bin/libggml*.so*; do
+			cp -P "$_lib" "${PKGDESTDIR}/usr/lib/Jan/resources/bin/"
+		done
+	}
+}

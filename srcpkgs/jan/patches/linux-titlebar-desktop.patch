@@ -1,0 +1,22 @@
+--- a/src-tauri/src/core/setup.rs
++++ b/src-tauri/src/core/setup.rs
+@@ -509,10 +509,18 @@
+     {
+         let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+         let is_kde = desktop.split(':').any(|d| d.eq_ignore_ascii_case("KDE"));
++        let is_gnome = desktop.split(':').any(|d| {
++            matches!(
++                d.to_ascii_lowercase().as_str(),
++                "gnome" | "unity" | "cinnamon" | "mate"
++            )
++        });
+         let layout = if is_kde {
+             read_kde_button_layout()
++        } else if is_gnome {
++            read_gnome_button_layout()
+         } else {
+-            read_gnome_button_layout()
++            None
+         };
+         if let Some(layout) = layout {
+             return layout;

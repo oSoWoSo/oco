@@ -171,10 +171,13 @@
 !/srcpkgs/easybashgui
 !/srcpkgs/edit
 !/srcpkgs/effectcraft
+!/srcpkgs/fast_float
 !/srcpkgs/faugus-launcher
 !/srcpkgs/Favnyr
 !/srcpkgs/fcitx5-lotus
 !/srcpkgs/fcitx5-lotus-settings
+!/srcpkgs/ffmpeg-ladybird
+!/srcpkgs/ffmpeg-ladybird-devel
 !/srcpkgs/filmcraft
 !/srcpkgs/floorp-bin
 !/srcpkgs/flyline
@@ -271,6 +274,7 @@
 !/srcpkgs/llmfit
 !/srcpkgs/logseq
 !/srcpkgs/lshwtui
+!/srcpkgs/luciole
 !/srcpkgs/lumo-desktop
 !/srcpkgs/lunasvg
 !/srcpkgs/lunasvg-devel
@@ -371,17 +375,8 @@
 !/srcpkgs/simple-sound-theme
 !/srcpkgs/simplex-chat
 !/srcpkgs/simplex-chat-desktop
-!/srcpkgs/sonic-crypto-library
-!/srcpkgs/sonic-crypto-library-devel
-!/srcpkgs/sonic-daemon
-!/srcpkgs/sonic-daemon-devel
-!/srcpkgs/sonic-decoration
-!/srcpkgs/sonic-decoration-devel
-!/srcpkgs/sonic-namespace
-!/srcpkgs/sonic-oxygen-icons
-!/srcpkgs/sonic-polkit
-!/srcpkgs/sonic-polkit-devel
-!/srcpkgs/sonic-silver
+!/srcpkgs/skia-ladybird
+!/srcpkgs/skia-ladybird-devel
 !/srcpkgs/soundcraft
 !/srcpkgs/surfer-cli
 !/srcpkgs/surfer-server
@@ -481,3 +476,4 @@
 !/srcpkgs/zen-browser-bin
 !/srcpkgs/zig
 !/srcpkgs/zig-0.17
+!/srcpkgs/zmij

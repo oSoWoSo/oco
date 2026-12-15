@@ -1,6 +1,6 @@
 # Template file for 'cliamp'
 pkgname=cliamp
-version=3.0.1
+version=3.0.2
 revision=1
 build_style=go
 go_import_path=github.com/bjarneo/cliamp
@@ -13,7 +13,7 @@ maintainer="zenobit <zen@osowoso.org>"
 license="MIT"
 homepage="https://github.com/bjarneo/cliamp"
 distfiles="https://github.com/bjarneo/cliamp/archive/refs/tags/v${version}.tar.gz"
-checksum=216f55d2365a5882753f2183548daf1de7b14cadb2f473e84664e7003e4591ca
+checksum=0172ae9c88a69f76834c0d90fa6be5049b921ed67f3e9e93c6cef27663f777fd
 
 build_options="ff yt pa pw"
 build_options_default="ff yt pw"

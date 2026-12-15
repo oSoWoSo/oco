@@ -1,0 +1,99 @@
+diff --git a/lib/render/core/render_math.h b/lib/render/core/render_math.h
+index 840ca60..03341d3 100644
+--- a/lib/render/core/render_math.h
++++ b/lib/render/core/render_math.h
+@@ -21,5 +21,8 @@ inline float snapToBufferPixel(float value, float scale) {
+ }
+ 
+ inline void hashCombine(std::size_t& seed, std::size_t v) {
+-  seed ^= v + 0x9E3779B97F4A7C15ULL + (seed << 12) + (seed >> 4);
++  uint64_t s = seed;
++  uint64_t val = v;
++  s ^= val + 0x9E3779B97F4A7C15ULL + (s << 12) + (s >> 4);
++  seed = static_cast<std::size_t>(s);
+ }
+diff --git a/lib/render/text/cairo_glyph_renderer.cpp b/lib/render/text/cairo_glyph_renderer.cpp
+index 2fffb87..461e273 100644
+--- a/lib/render/text/cairo_glyph_renderer.cpp
++++ b/lib/render/text/cairo_glyph_renderer.cpp
+@@ -31,7 +31,7 @@ namespace {
+   // identity map on most libstdc++/libc++ builds, which clusters sequential
+   // codepoints into adjacent buckets and degrades the open-addressing probe
+   // sequence; seeding from a non-trivial constant decorrelates the low bits.
+-  constexpr std::size_t kGlyphHashSalt = 0x7E4B2A9C5D3F8161ULL;
++  constexpr uint64_t kGlyphHashSalt = 0x7E4B2A9C5D3F8161ULL;
+ 
+   // Hinting is disabled for icons: tabler glyphs are monoline strokes with
+   // fractional widths by design. Autohinter snaps each stroke to the nearest
+@@ -63,7 +63,7 @@ bool CairoGlyphRenderer::CacheKey::operator==(const CacheKey& other) const noexc
+ }
+ 
+ std::size_t CairoGlyphRenderer::CacheKeyHash::operator()(const CacheKey& k) const noexcept {
+-  std::size_t seed = kGlyphHashSalt;
++  std::size_t seed = static_cast<std::size_t>(kGlyphHashSalt);
+   hashCombine(seed, std::hash<char32_t>{}(k.codepoint));
+   hashCombine(seed, std::hash<std::uint32_t>{}(k.sizeQ));
+   hashCombine(seed, std::hash<std::uint16_t>{}(k.scaleQ));
+diff --git a/lib/render/text/cairo_text_renderer.cpp b/lib/render/text/cairo_text_renderer.cpp
+index d041269..947ff5b 100644
+--- a/lib/render/text/cairo_text_renderer.cpp
++++ b/lib/render/text/cairo_text_renderer.cpp
+@@ -65,7 +65,7 @@ namespace {
+   // text/family and differ only in the small integral fields (size, scale,
+   // maxLines), whose std::hash is near-identity and clusters adjacent buckets;
+   // seeding from a non-trivial constant decorrelates the low bits.
+-  constexpr std::size_t kTextHashSalt = 0x7E4B2A9C5D3F8161ULL;
++  constexpr uint64_t kTextHashSalt = 0x7E4B2A9C5D3F8161ULL;
+ 
+   std::size_t hashFont(const TextFont& font) {
+     std::size_t seed = std::hash<std::string>{}(font.family);
+@@ -273,7 +273,7 @@ bool CairoTextRenderer::CacheKey::operator==(const CacheKey& other) const noexce
+ }
+ 
+ std::size_t CairoTextRenderer::CacheKeyHash::operator()(const CacheKey& k) const noexcept {
+-  std::size_t seed = kTextHashSalt;
++  std::size_t seed = static_cast<std::size_t>(kTextHashSalt);
+   hashCombine(seed, std::hash<std::string>{}(k.text));
+   hashCombine(seed, hashFont(k.font));
+   hashCombine(seed, std::hash<std::uint32_t>{}(k.sizeBits));
+diff --git a/src/fs/file_filter.cpp b/src/fs/file_filter.cpp
+index abdd5b8..d8f72a3 100644
+--- a/src/fs/file_filter.cpp
++++ b/src/fs/file_filter.cpp
+@@ -73,12 +73,15 @@ namespace {
+   struct AsciiCaseInsensitiveHash {
+     using is_transparent = void;
+     std::size_t operator()(std::string_view value) const noexcept {
+-      std::size_t hash = 14695981039346656037ULL;
++      uint64_t hash = 14695981039346656037ULL;
+       for (const char ch : value) {
+-        hash ^= static_cast<unsigned char>(std::tolower(static_cast<unsigned char>(ch)));
++        hash ^= static_cast<uint64_t>(std::tolower(static_cast<unsigned char>(ch)));
+         hash *= 1099511628211ULL;
+       }
+-      return hash;
++      if constexpr (sizeof(std::size_t) == 4) {
++        hash = (hash >> 32) ^ (hash & 0xFFFFFFFF);
++      }
++      return static_cast<std::size_t>(hash);
+     }
+   };
+ 
+diff --git a/src/fs/system_mounts.cpp b/src/fs/system_mounts.cpp
+index 964d71d..c491dca 100644
+--- a/src/fs/system_mounts.cpp
++++ b/src/fs/system_mounts.cpp
+@@ -100,10 +100,11 @@ namespace {
+   // The opened mount path must be on the share itself, not on the directory beneath the mount point.
+   bool shareFilesystem(std::string_view type, const struct statfs& filesystem) {
+     if (nfs(type)) {
+-      return filesystem.f_type == NFS_SUPER_MAGIC;
++      return static_cast<unsigned int>(filesystem.f_type) == NFS_SUPER_MAGIC;
+     }
+     if (smb(type)) {
+-      return filesystem.f_type == CIFS_SUPER_MAGIC || filesystem.f_type == SMB2_SUPER_MAGIC;
++      return static_cast<unsigned int>(filesystem.f_type) == CIFS_SUPER_MAGIC
++          || static_cast<unsigned int>(filesystem.f_type) == SMB2_SUPER_MAGIC;
+     }
+     return true;
+   }

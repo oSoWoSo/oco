@@ -1,6 +1,6 @@
 # Template file for 'semaphore'
 pkgname=semaphore
-version=2.20.25
+version=2.20.26
 revision=1
 build_style=go
 go_import_path="github.com/semaphoreui/semaphore"
@@ -11,7 +11,7 @@ maintainer="zenobit <zen@osowoso.org>"
 license="MIT"
 homepage="https://github.com/semaphoreui/semaphore"
 distfiles="https://github.com/semaphoreui/semaphore/archive/refs/tags/v${version}.tar.gz"
-checksum=335990ed8952f532993132acb468979cd52692c6f6d415cc74c2c056a6fcb83d
+checksum=c0670ca007486a2105f242edc270090cb7fae87d6dcac936fc98b48eb263b334
 
 do_install() {
 	cli=$(find "${GOPATH}/bin" -name cli -type f -print -quit)

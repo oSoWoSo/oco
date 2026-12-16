@@ -1,0 +1,15 @@
+Only build the unpacked application directory; AppImage and zip
+artifacts are unused by XBPS and their packaging tools cannot run in
+musl build environments.
+
+--- a/resources/package.json
++++ b/resources/package.json
+@@ -11,7 +11,7 @@
+   "scripts": {
+     "electron:dev": "electron .",
+     "electron:debug": "electron --inspect=9229 .",
+-    "electron:make": "electron-builder --config electron-builder.yml --publish never",
++    "electron:make": "electron-builder --config electron-builder.yml --publish never --dir",
+     "electron:make-unsigned": "node ../scripts/electron-builder-unsigned.mjs",
+     "electron:make-linux-arm64": "electron-builder --config electron-builder.yml --linux AppImage zip --arm64 --publish never",
+     "electron:publish-snap": "electron-builder --linux snap --x64 --publish always",

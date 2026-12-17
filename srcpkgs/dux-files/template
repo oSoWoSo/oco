@@ -1,6 +1,6 @@
 # Template file for 'dux-files'
 pkgname=dux-files
-version=2.1.2
+version=2.2.0
 revision=1
 build_style=go
 build_helper=qemu
@@ -16,7 +16,7 @@ license="MIT"
 homepage="https://github.com/duxlabs-dev/dux-files"
 changelog="https://github.com/duxlabs-dev/dux-files/releases"
 distfiles="https://github.com/duxlabs-dev/dux-files/archive/refs/tags/v${version}.tar.gz"
-checksum=f2b1fc9da8ae7269999cce91843d0345edcb5f6cc4b2a05bdf40bf2a862add51
+checksum=83e5fca4ef0c2fad135a907f079b66d3ae91240c9212646f8f9f9718b929b7e4
 
 pre_check() {
 		mkdir -p /host

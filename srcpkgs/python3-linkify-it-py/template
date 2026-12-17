@@ -1,6 +1,6 @@
 # Template file for 'python3-linkify-it-py'
 pkgname=python3-linkify-it-py
-version=2.2.1
+version=2.2.2
 revision=1
 build_style=python3-pep517
 hostmakedepends="python3-flit_core python3-setuptools"
@@ -11,7 +11,7 @@ maintainer="zenobit <zen@osowoso.org>"
 license="MIT"
 homepage="https://github.com/tsutsu3/linkify-it-py"
 distfiles="https://github.com/tsutsu3/linkify-it-py/archive/refs/tags/v${version}.tar.gz"
-checksum=e5781409a54871561246e2ba70db4b6bff7d05e0908b8ef82c5e2a571c5d4519
+checksum=824d4aaa33941120640068d52ad8967b781488d9a5348061fc3687209fcedb4a
 
 post_install() {
 	vlicense LICENSE

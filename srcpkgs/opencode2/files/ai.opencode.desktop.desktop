@@ -2,7 +2,7 @@
 Type=Application
 Name=OpenCode
 Comment=Open source AI coding agent
-Exec=opencode-desktop %U
+Exec=/usr/bin/opencode-desktop %u
 Icon=ai.opencode.desktop
 Terminal=false
 Categories=Development;

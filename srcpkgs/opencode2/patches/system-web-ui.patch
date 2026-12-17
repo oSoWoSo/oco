@@ -1,0 +1,47 @@
+Load Void's optional web package in headless release builds. Keep explicit
+OPENCODE_WEB_DIR overrides and upstream's development lookup unchanged.
+
+--- a/packages/cli/src/app-assets.ts
++++ b/packages/cli/src/app-assets.ts
+@@ -1,5 +1,5 @@
+ import { Effect, Option } from "effect"
+-import { readFileSync, statSync } from "node:fs"
++import { existsSync, readFileSync, statSync } from "node:fs"
+ import path from "node:path"
+ import { brotliDecompressSync } from "node:zlib"
+ import { AppArchive } from "./app-archive"
+@@ -10,6 +10,7 @@
+ export type BrotliMap = Readonly<Record<string, Uint8Array>>
+ 
+ const DEFAULT_WEB_DIR = path.resolve(import.meta.dirname, "../../desktop/target/web")
++const SYSTEM_WEB_DIR = "/usr/share/webapps/opencode2-web"
+ 
+ export const load = Effect.fn("cli.app-assets.load")(function* () {
+   const embedded = yield* Effect.tryPromise(() => import("virtual:opencode-app-assets")).pipe(
+@@ -26,6 +27,9 @@
+     return { files: diskAssets(), brotli: undefined, immutable: false }
+   }
+   if (!OPENCODE_LOCAL) {
++    if (existsSync(path.join(SYSTEM_WEB_DIR, "index.html"))) {
++      return { files: diskAssets(SYSTEM_WEB_DIR), brotli: undefined, immutable: false }
++    }
+     // Explicit headless binaries (`--skip-web-ui`) embed an empty archive; keep API routes working cleanly.
+     if (Option.isSome(embedded)) return { files: {} as AssetMap, brotli: undefined, immutable: true }
+     return yield* Effect.fail(new Error("Web UI assets are missing from the CLI build"))
+@@ -35,14 +39,14 @@
+ 
+ // Resolves local Rune Web assets on demand from OPENCODE_WEB_DIR (or packages/desktop/target/web), so a running dev
+ // server picks up the first build, newly generated snippets, removed files, and overwritten bytes without restarting.
+-function diskAssets(): AssetMap {
++function diskAssets(defaultDir = DEFAULT_WEB_DIR): AssetMap {
+   return new Proxy(
+     {},
+     {
+       get: (_, key) => {
+         if (typeof key !== "string" || key.length === 0 || key.endsWith(".br") || key.endsWith(".map")) return
+         const explicit = process.env.OPENCODE_WEB_DIR?.trim()
+-        const root = explicit ? path.resolve(explicit) : DEFAULT_WEB_DIR
++        const root = explicit ? path.resolve(explicit) : defaultDir
+         const target = path.resolve(root, key)
+         if (!target.startsWith(root + path.sep)) return
+         try {

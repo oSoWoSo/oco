@@ -1,23 +1,26 @@
 # Template file for 'opencode2'
 pkgname=opencode2
-version=2.5.1
+version=2.6.7
 revision=1
+_commit=a224ee6e2b793f63aec5e52a31f3a96ae7349a738
 archs="x86_64 aarch64"
-hostmakedepends="bun nodejs python3 git tar"
-makedepends="alsa-lib at-spi2-atk at-spi2-core cairo libcups libgbm
- libX11 libXcomposite libXdamage libXext libXfixes libXrandr libxcb
- libxkbcommon eudev-libudev gtk+3 nspr nss"
+hostmakedepends="bun nodejs python3 git curl tar pkgconf xz
+ rust-wasm-toolchain-bin zig"
+makedepends="alsa-lib-devel dbus-devel fontconfig-devel libglvnd-devel
+ libX11-devel libxcb-devel libXcursor-devel libXext-devel libXi-devel
+ libxkbcommon-devel libXrandr-devel openssl-devel vulkan-loader-devel
+ wayland-devel sqlite-devel libzstd-devel"
 depends="ripgrep"
 short_desc="Open source AI coding agent"
 maintainer="zenobit <zen@osowoso.org>"
 license="MIT"
 homepage="https://github.com/anomalyco/opencode"
 distfiles="https://github.com/anomalyco/opencode/archive/refs/tags/v${version}.tar.gz"
-checksum=b1caaf0d861e96c3e40bbb1063ed12c80d2042062d89899f53b9e2e2f5cd3aa7
-nostrip_files="/usr/bin/opencode /usr/lib/opencode-desktop/*"
-nopie_files="/usr/bin/opencode /usr/lib/opencode-desktop/*"
+checksum=9a8b45ef1992a4897a4551d725ed1a46b93970263c3b51a1a0b209c3cc8023c4
+nostrip_files="/usr/bin/opencode"
+nopie_files="/usr/bin/opencode"
 noshlibprovides=yes
-nocross="opencode build uses process.arch"
+nocross="uses process.arch"
 conflicts="opencode>=0"
 conf_files="/etc/sv/opencode/conf"
 system_accounts="_opencode"
@@ -25,36 +28,66 @@ _opencode_homedir="/var/lib/opencode"
 _opencode_descr="OpenCode server"
 make_dirs="/var/lib/opencode 0750 _opencode _opencode"
 
+# Linux sidecars are downloaded at runtime. Pin the hashes returned by
+# .github/release/engine-feed.sh --resolve-linux-pins for this source tag.
 case "$XBPS_TARGET_MACHINE" in
 	x86_64)
 		_cli_target=linux-x64-baseline
-		_electron_arch=x64
-		_electron_output=linux-unpacked
+		_zig17_archive=zig-x86_64-linux-0.17.0.tar.xz
+		_zig17_dirname=zig-x86_64-linux-0.17.0
+		_zig17_sha256=1cbe9df9f27e6b78d14ccbca43b6703a404ef79ef1c463de901d7f088d4e2026
+		hostmakedepends+=" nasm"
 		;;
 	aarch64)
 		_cli_target=linux-arm64
-		_electron_arch=arm64
-		_electron_output=linux-arm64-unpacked
+		_zig17_archive=zig-aarch64-linux-0.17.0.tar.xz
+		_zig17_dirname=zig-aarch64-linux-0.17.0
+		_zig17_sha256=9e8d11661d4ae3bd57702a3832781e23ad151dde5798e16a5ccd503f65234ff8
 		;;
 esac
 
+# The terminal crate (Ghostty 1.4.0) requires Zig 0.17, while the PTY daemon
+# pins an older Ghostty that requires the system Zig 0.16. Zig 0.17 is not
+# packaged for the older Ghostty's consumers, so ship the pinned upstream
+# archive as a checksummed distfile (same URL and hash the crate pins) and
+# point ZIG at it for the desktop build only.
+distfiles+=" https://ziglang.org/download/0.17.0/${_zig17_archive}"
+checksum+=" ${_zig17_sha256}"
+skip_extraction="${_zig17_archive}"
+
 do_build() {
+	export PATH="/usr/lib/rust-wasm-toolchain/bin:${PATH}"
+	export CARGO_HOME="/host/cargo"
+	export CARGO_BUILD_JOBS="${XBPS_MAKEJOBS}"
 	export OPENCODE_VERSION="${version}"
 	export OPENCODE_CHANNEL=latest
-	export OPENCODE_TARGET="${_cli_target}"
-	export ELECTRON_SKIP_BINARY_DOWNLOAD=1
-	export OPENCODE_INSTALL_DIR=/usr/bin
-	export VITE_CONFIG_NATIVE_IGNORE_WARNING=true
+	export OPENCODE_RUNE_VERSION="${version}"
+	export OPENCODE_RUNE_BUILD_CHANNEL=stable
+	export OPENCODE_RUNE_COMMIT="${_commit}"
+
 	bun install --frozen-lockfile --ignore-scripts
-	bun run --cwd packages/cli build -- --single --skip-install
-	# Desktop target keys omit -baseline, but select the baseline x64 CLI.
-	export OPENCODE_TARGET="linux-${_electron_arch}"
-	bun run --cwd packages/desktop build
+
+	export OPENCODE_TARGET="${_cli_target}"
+	bun run --cwd packages/cli build -- --single --skip-install --skip-web-ui
+
+	# Zig 0.17 for the terminal crate (Ghostty 1.4.0), unpacked from the
+	# pinned distfile into the build directory.
+	tar -xf "${XBPS_SRCDISTDIR}/${pkgname}-${version}/${_zig17_archive}" -C .
+	_zig17="${wrksrc}/${_zig17_dirname}/zig"
+
+	# Native Rune desktop client.
 	(
 		cd packages/desktop
-		bun x --no-install electron-builder --linux --${_electron_arch} --dir \
-			--publish never --config electron-builder.config.ts
+		ZIG="${_zig17}" \
+		CARGO_PROFILE_RELEASE_LTO=thin \
+		CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
+		cargo build --locked --release -p opencode-desktop
 	)
+	# The PTY daemon pins an older Ghostty revision requiring Zig 0.16.
+	cargo build --locked --release --manifest-path packages/process-daemon/Cargo.toml
+	export OPENCODE_PTY_BIN="${wrksrc}/packages/process-daemon/target/release/opencode-pty"
+	bun install --frozen-lockfile --ignore-scripts
+	bun run --cwd packages/cli build -- --single --skip-install --skip-ripgrep --skip-web-ui
 }
 
 do_install() {
@@ -68,30 +101,34 @@ do_install() {
 	chmod 600 "${DESTDIR}/etc/sv/opencode/conf"
 	vdoc "${FILESDIR}/README.voidlinux"
 
-	vmkdir usr/lib/opencode-desktop
-	vcopy "packages/desktop/dist/${_electron_output}/*" usr/lib/opencode-desktop
-	# Share the CLI with the main package rather than shipping a second copy.
-	rm "${DESTDIR}/usr/lib/opencode-desktop/resources/opencode-cli"
-	ln -s /usr/bin/opencode \
-		"${DESTDIR}/usr/lib/opencode-desktop/resources/opencode-cli"
-	chmod 4755 "${DESTDIR}/usr/lib/opencode-desktop/chrome-sandbox"
-	vbin "${FILESDIR}/opencode-desktop"
+	vbin packages/desktop/target/release/opencode-desktop
+	# Bundled CLI the desktop discovers at /usr/share/opencode/opencode-cli.
+	vmkdir usr/share/opencode
+	ln -s /usr/bin/opencode "${DESTDIR}/usr/share/opencode/opencode-cli"
+	echo "${version}" > "${DESTDIR}/usr/share/opencode/opencode-cli.version"
+	for size in 16 22 24 32 48 64 128 256; do
+		vmkdir "usr/share/icons/hicolor/${size}x${size}/apps"
+		vinstall "packages/desktop/apps/desktop/assets/icon-prod/linux/${size}.png" 644 \
+			"usr/share/icons/hicolor/${size}x${size}/apps" ai.opencode.desktop.png
+	done
+	vmkdir usr/share/icons/hicolor/512x512/apps
+	vinstall packages/desktop/apps/desktop/assets/icon-prod/art-512.png 644 \
+		usr/share/icons/hicolor/512x512/apps ai.opencode.desktop.png
 	vinstall "${FILESDIR}/ai.opencode.desktop.desktop" 644 usr/share/applications
-	vinstall packages/desktop/icons/prod/icon.png 644 \
-		usr/share/icons/hicolor/256x256/apps ai.opencode.desktop.png
-	vinstall packages/desktop/resources/ai.opencode.desktop.metainfo.xml 644 \
-		usr/share/metainfo
 }
 
 opencode2-desktop_package() {
-	depends="${sourcepkg}>=${version}_${revision} hicolor-icon-theme"
+	depends="${sourcepkg}>=${version}_${revision} hicolor-icon-theme
+	 alsa-lib dbus fontconfig libglvnd libX11 libxcb libXcursor libXext
+	 libXi libxkbcommon libXrandr openssl vulkan-loader wayland
+	 at-spi2-core cairo libcups libdrm libgbm libXcomposite libXdamage
+	 libXfixes nspr nss pango"
 	short_desc+=" - desktop application"
 	pkg_install() {
 		vmove usr/bin/opencode-desktop
-		vmove usr/lib/opencode-desktop
+		vmove usr/share/opencode
 		vmove usr/share/applications
 		vmove usr/share/icons
-		vmove usr/share/metainfo
 		vlicense LICENSE
 	}
 }

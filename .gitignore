@@ -331,6 +331,7 @@
 !/srcpkgs/rgc
 !/srcpkgs/river-compositor
 !/srcpkgs/runkit
+!/srcpkgs/rust-wasm-toolchain-bin
 !/srcpkgs/rustdesk
 !/srcpkgs/sdkmanager
 !/srcpkgs/seamonkey-bin

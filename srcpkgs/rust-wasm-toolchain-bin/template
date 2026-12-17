@@ -1,0 +1,56 @@
+# Template file for 'rust-wasm-toolchain-bin'
+pkgname=rust-wasm-toolchain-bin
+version=1.99.1
+revision=1
+archs="x86_64 aarch64"
+short_desc="Isolated Rust and Cargo toolchain with WebAssembly support"
+maintainer="zenobit <zen@osowoso.org>"
+license="MIT OR Apache-2.0"
+homepage="https://www.rust-lang.org"
+
+_native="${XBPS_TARGET_MACHINE}-unknown-linux-gnu"
+_wasm=wasm32-unknown-unknown
+_dist=https://static.rust-lang.org/dist
+distfiles="${_dist}/rustc-${version}-${_native}.tar.xz
+ ${_dist}/cargo-${version}-${_native}.tar.xz
+ ${_dist}/rust-std-${version}-${_native}.tar.xz
+ ${_dist}/rust-std-${version}-${_wasm}.tar.xz"
+case "$XBPS_TARGET_MACHINE" in
+	x86_64)
+		checksum="2ff05ff9c08a90861e7f6e4065b40a8b87463b4576186fd613871c3e37f2091f
+		 53f3521949404d595efb06a55c12c5658d4ed1c75566f33d3d514eaebe70bd8a
+		 109b074225bf5b9ea3820890876bfdf4ed161adbfaf94b2b4b5984c85ee5d958"
+		;;
+	aarch64)
+		checksum="acdcdfe09ae1f103aa9a2b7f88903a9588bc2e99288af10e6fbf5514e2e49f25
+		 5156832e0c1254e9b49a79edabdc6d4c35f32f8fc1cf3ca700f268ff96087ab0
+		 e25668477083d6a9ddb87b9beb9c00742225f38233ccb4bfba3afa7a07427f52"
+		;;
+esac
+checksum+=" 5f628f857dd00a8aa3fcac2e275665d2782066a5795274ed124c5b560f46423c"
+nostrip=yes
+noshlibprovides=yes
+
+# Leave Void's /usr/bin/{cargo,rustc} and its sysroot untouched.
+post_extract() {
+	mkdir toolchain
+	cp -a "rustc-${version}-${_native}/rustc/"{bin,etc,lib} toolchain/
+	cp -a "cargo-${version}-${_native}/cargo/bin/." toolchain/bin/
+	cp -a "rust-std-${version}-${_native}/rust-std-${_native}/lib/." toolchain/lib/
+	cp -a "rust-std-${version}-${_wasm}/rust-std-${_wasm}/lib/." toolchain/lib/
+}
+
+do_check() {
+	toolchain/bin/cargo --version
+	printf 'fn main() { println!("hello"); }\n' > smoke.rs
+	toolchain/bin/rustc --target "${_native}" smoke.rs -o smoke
+	./smoke
+	toolchain/bin/rustc --target "${_wasm}" smoke.rs -o smoke.wasm
+}
+
+do_install() {
+	vmkdir usr/lib/rust-wasm-toolchain
+	vcopy 'toolchain/*' usr/lib/rust-wasm-toolchain
+	vlicense "rustc-${version}-${_native}/LICENSE-MIT"
+	vlicense "rustc-${version}-${_native}/LICENSE-APACHE"
+}

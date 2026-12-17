@@ -364,5 +364,154 @@ class PackIssuesTests(unittest.TestCase):
                          "built all requested updates")
 
 
+class FeedMatchingTests(unittest.TestCase):
+    def setUp(self):
+        _skip_if_missing()
+        self._tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(_rmtree, self._tmp)
+
+    def _write_opml(self, outlines):
+        path = self._tmp / "feed.opml"
+        path.write_text(
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<opml version="2.0" xmlns:miniflux="https://miniflux.app/opml">'
+            "<body><outline text=\"package-update\">"
+            + "".join(outlines)
+            + "</outline></body></opml>",
+            encoding="utf-8",
+        )
+        return path
+
+    def _add_templates(self, top, names, upstream):
+        for name in names:
+            pkg = top / "srcpkgs" / name
+            pkg.mkdir(exist_ok=True)
+            (pkg / "template").write_text(
+                "version=1.0\n"
+                f'distfiles="{upstream}/archive/v1.0.tar.gz"\n',
+                encoding="utf-8",
+            )
+
+    def _feeds_for(self, outlines):
+        old = fs.OPML_PATH
+        fs.OPML_PATH = self._write_opml(outlines)
+        self.addCleanup(setattr, fs, "OPML_PATH", old)
+        return fs.load_feeds()
+
+    def test_shared_url_outlines_only_match_their_own_package(self):
+        top = make_tree(self._tmp)
+        self._add_templates(
+            top, ("opencode", "opencode2"),
+            "https://github.com/anomalyco/opencode",
+        )
+        fs.SRC_PKGS = top / "srcpkgs"
+        feeds = self._feeds_for([
+            '<outline title="opencode" text="opencode" '
+            'xmlUrl="https://github.com/anomalyco/opencode/tags.atom" '
+            'htmlUrl="https://github.com/anomalyco/opencode/releases" '
+            'miniflux:blocklistRules="EntryTitle=(?i)v2"/>',
+            '<outline title="opencode2" text="opencode2" '
+            'xmlUrl="https://github.com/anomalyco/opencode/tags.atom" '
+            'htmlUrl="https://github.com/anomalyco/opencode/releases" '
+            'miniflux:blocklistRules="EntryTitle=(?i)v1"/>',
+        ])
+        package_map = fs.build_package_map()
+        by_name = {feed["name"]: feed for feed in feeds}
+        self.assertEqual(
+            fs.find_packages_for_feed(by_name["opencode"], package_map)[0],
+            ["opencode"],
+        )
+        self.assertEqual(
+            fs.find_packages_for_feed(by_name["opencode2"], package_map)[0],
+            ["opencode2"],
+        )
+
+    def test_single_outline_still_matches_every_package_at_url(self):
+        top = make_tree(self._tmp)
+        self._add_templates(
+            top, ("cosmic-desktop-full", "cosmic-desktop-minimal"),
+            "https://github.com/pop-os/cosmic-epoch",
+        )
+        fs.SRC_PKGS = top / "srcpkgs"
+        feeds = self._feeds_for([
+            '<outline title="cosmic-desktop-full" text="cosmic-desktop-full" '
+            'xmlUrl="https://github.com/pop-os/cosmic-epoch/tags.atom" '
+            'htmlUrl="https://github.com/pop-os/cosmic-epoch/releases"/>',
+        ])
+        package_map = fs.build_package_map()
+        self.assertEqual(
+            fs.find_packages_for_feed(feeds[0], package_map)[0],
+            ["cosmic-desktop-full", "cosmic-desktop-minimal"],
+        )
+
+
+    def test_alias_outline_still_matches_url_package(self):
+        top = make_tree(self._tmp)
+        self._add_templates(
+            top, ("brave-browser-bin",),
+            "https://github.com/brave/brave-browser",
+        )
+        (top / "srcpkgs" / "brave-origin-bin").symlink_to(
+            top / "srcpkgs" / "brave-browser-bin"
+        )
+        fs.SRC_PKGS = top / "srcpkgs"
+        feeds = self._feeds_for([
+            '<outline title="brave-browser-bin" text="brave-browser-bin" '
+            'xmlUrl="https://github.com/brave/brave-browser/tags.atom" '
+            'htmlUrl="https://github.com/brave/brave-browser/releases"/>',
+            '<outline title="brave-origin-bin" text="brave-origin-bin" '
+            'xmlUrl="https://github.com/brave/brave-browser/tags.atom" '
+            'htmlUrl="https://github.com/brave/brave-browser/releases"/>',
+        ])
+        package_map = fs.build_package_map()
+        by_name = {feed["name"]: feed for feed in feeds}
+        self.assertEqual(
+            fs.find_packages_for_feed(by_name["brave-origin-bin"], package_map)[0],
+            ["brave-browser-bin"],
+        )
+
+
+class CloseIssueStatsTests(unittest.TestCase):
+    def setUp(self):
+        _skip_if_missing()
+        self._tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(_rmtree, self._tmp)
+        self.top = make_tree(self._tmp)
+        fs.SRC_PKGS = self.top / "srcpkgs"
+        fs.AUTOBUMP_BLACKLIST = self.top / "config" / "autobump-blacklist"
+        fs.DRY_RUN = False
+
+    def test_closing_issue_bumps_close_counter(self):
+        issue = make_pkg_issue(5, "1.0")
+        calls = []
+
+        def fake_gh(args):
+            calls.append(args)
+            return ""
+
+        fs.run_gh = fake_gh
+        stats = {
+            "ok": 0, "update": 0, "create": 0, "sync": 0,
+            "close": 0, "obsolete": 0, "skip": 0, "miss": 0, "error": 0,
+        }
+        result = {
+            "name": "llama.cpp",
+            "version": fs.XbpsVersion("1.0"),
+            "version_text": "1.0",
+        }
+        repo = {
+            "llama.cpp": {
+                "name": "llama.cpp",
+                "version": fs.XbpsVersion("1.0"),
+                "version_text": "1.0",
+            }
+        }
+        with patch.object(fs, "find_packages_for_feed", return_value=(["llama.cpp"], False)):
+            fs.process_feed(result, repo, {}, [issue], stats, set(), {}, {})
+        self.assertEqual(stats["close"], 1)
+        self.assertEqual(stats["ok"], 1)
+        self.assertEqual(calls[0][:2], ["issue", "close"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

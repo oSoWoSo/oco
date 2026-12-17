@@ -1,6 +1,6 @@
 # Template file for 'xdg-desktop-portal-noctalia'
 pkgname=xdg-desktop-portal-noctalia
-version=0.1.0
+version=0.1.1
 revision=1
 build_style=meson
 configure_args="$(vopt_bool dialog) $(vopt_bool print)"
@@ -16,7 +16,7 @@ maintainer="Coolllyn <leanhduc673@gmail.com>"
 license="MIT"
 homepage="https://github.com/MarkusVolk/xdg-desktop-portal-noctalia"
 distfiles="https://github.com/MarkusVolk/xdg-desktop-portal-noctalia/archive/refs/tags/v${version}.tar.gz"
-checksum=ce775014ff82dc84056f1044ae6a508528944cc12c4318157588f34622551467
+checksum=8491cd997e2b3a43de092727d7577c5929688bf8d11200a38b22b2844814f666
 
 build_options="dialog print"
 build_options_default="dialog print"

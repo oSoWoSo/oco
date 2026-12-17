@@ -1,6 +1,6 @@
 # Template file for 'cosign'
 pkgname=cosign
-version=3.1.6
+version=3.1.7
 revision=1
 build_style=go
 build_helper="qemu"
@@ -15,7 +15,7 @@ maintainer="zenobit <zen@osowoso.org>"
 license="Apache-2.0"
 homepage="https://github.com/sigstore/cosign"
 distfiles="https://github.com/sigstore/cosign/archive/refs/tags/v${version}.tar.gz"
-checksum=ca0b3030158ab97ba6927c75f0586c3d2449651e95015890351174f6753da88d
+checksum=e938433179f2aef9ae8a24cb26bdb06e75714d407795630e26122b9f97151b88
 
 post_install() {
 	for shell in bash zsh fish; do

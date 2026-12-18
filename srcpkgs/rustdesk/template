@@ -1,6 +1,6 @@
 # Template file for 'rustdesk'
 pkgname=rustdesk
-version=1.5.3
+version=1.5.5
 revision=1
 archs="x86_64 aarch64"
 create_wrksrc=yes
@@ -29,12 +29,12 @@ license="AGPL-3.0-only AND MIT AND LGPL-2.1-or-later AND custom:EULA"
 homepage="https://github.com/rustdesk/rustdesk"
 _sciter_commit=f33df075d9eb2f8d252cb88f1b2c8096e56197ed
 distfiles="https://github.com/rustdesk/rustdesk/archive/refs/tags/${version}.tar.gz
- https://github.com/rustdesk/hbb_common/archive/fae47e024dd83cef6aaecde0aa7d11731df11649.tar.gz
+ https://github.com/rustdesk/hbb_common/archive/4aa4ed26519b15ede45ca3fa5b955c687b4cd3ae.tar.gz
  https://raw.githubusercontent.com/c-smile/sciter-sdk/${_sciter_commit}/bin.lnx/x64/libsciter-gtk.so>libsciter-gtk-x86_64.so
  https://raw.githubusercontent.com/c-smile/sciter-sdk/${_sciter_commit}/bin.lnx/arm64/libsciter-gtk.so>libsciter-gtk-aarch64.so
  https://raw.githubusercontent.com/c-smile/sciter-sdk/${_sciter_commit}/license.htm>sciter-EULA.htm"
-checksum="97c63636a1110cb997354df1bf95ca6362abc8fd9875f633ef6d3056cf0cc0ac
- 25dde1ec04632a88b91218d362d45e4bbc89c1bfb1fe235b0534d66e249fe2f5
+checksum="a691af58eedc9b8110335767d7232e6028e15ff2de13294f5ae435e3a11161a1
+ b787fdf02a5c8b9254e7c85211e8f3dc3385ea158132d812c46a171efa55460d
  a1682fbf55e004f1862d6ace31b5220121d20906bdbf308d0a9237b451e4db86
  6ea18f6efb4e33cfc0e9a7036c524619fe24ccaa3fe12fdb59c1ff5efc55c925
  a52733cc90fb112a730b67bbbe6fc1102fad644753af9bd584cab8ba0da3db49"

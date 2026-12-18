@@ -3,7 +3,7 @@ pkgname=luciole
 version=1.2.0
 revision=1
 build_style=meson
-make_check_args="--exclude=thumbnail --exclude=file-grid-layout"
+make_check_args="--exclude=file-grid-layout"
 hostmakedepends="pkgconf wayland-devel"
 makedepends="acl-devel cairo-devel fontconfig-devel freetype-devel
  gdk-pixbuf-devel harfbuzz-devel json-c++ libarchive-devel
@@ -12,7 +12,8 @@ makedepends="acl-devel cairo-devel fontconfig-devel freetype-devel
  tomlplusplus-devel wayland-devel wayland-protocols"
 depends="gsettings-desktop-schemas hicolor-icon-theme"
 checkdepends="7zip dbus ffmpeg ffmpegthumbnailer libwebp-devel poppler
- python3 dejavu-fonts-ttf"
+ python3 dejavu-fonts-ttf libheif-pixbuf-loader webp-pixbuf-loader
+ libjxl-plugins"
 short_desc="Native Wayland file manager using Noctalia rendering and controls"
 maintainer="Coolllyn <leanhduc673@gmail.com>"
 license="MIT"

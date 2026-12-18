@@ -1,13 +1,13 @@
 # Template file for 'dux-qml-common'
 pkgname=dux-qml-common
-version=2.2.0
+version=2.2.1
 revision=1
 short_desc="Common QML assets for Dux Shell and Dux Labs apps"
 maintainer="zenobit <zen@osowoso.org>"
 license="MIT"
 homepage="https://github.com/duxlabs-dev/dux-qml-common"
 distfiles="https://github.com/duxlabs-dev/dux-qml-common/archive/refs/tags/v${version}.tar.gz"
-checksum=382fb3fc0010a2281acb5c5270866f6365048b0c278185ecc397e92e03240053
+checksum=0ee1118ca94e9e67979f313144f31a18b06b20a096bb97256a05c94f48c06c96
 
 do_install() {
 	vmkdir usr/share/dux-qml-common

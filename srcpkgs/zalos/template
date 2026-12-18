@@ -1,6 +1,6 @@
 # Template file for 'zalos'
 pkgname=zalos
-version=1.6.2
+version=1.6.3
 revision=1
 build_style=cmake
 configure_args="-DZALOS_SYSTEM_OPUS=ON -DZALOS_SYSTEM_YYJSON=ON"
@@ -18,7 +18,7 @@ license="MIT AND BSD-3-Clause AND OFL-1.1"
 homepage="https://github.com/cpfriend1721994/zalos"
 changelog="https://raw.githubusercontent.com/cpfriend1721994/zalos/refs/heads/main/CHANGELOG.md"
 distfiles="https://github.com/cpfriend1721994/zalos/archive/refs/tags/v${version}.tar.gz"
-checksum=20598e80411c0e35019d7b05ec92ac8967611a1a7c82ec4d8aec56482c97c35c
+checksum=4518aa0ce6f30172109b99c479201ced57062ca2ce40d91e18476209dbbb7ea2
 
 build_options="openh264"
 desc_option_openh264="Enable H.264 video calls"

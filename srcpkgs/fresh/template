@@ -1,6 +1,6 @@
 # Template file for 'fresh'
 pkgname=fresh
-version=0.5.11
+version=0.5.12
 revision=1
 archs="~armv6* ~armv7*"
 build_style=cargo
@@ -15,7 +15,7 @@ maintainer="zenobit <zen@osowoso.org>"
 license="GPL-3.0-only"
 homepage="https://github.com/sinelaw/fresh"
 distfiles="https://github.com/sinelaw/fresh/archive/refs/tags/v${version}.tar.gz"
-checksum=b4cdf4fa892cff195991c53c80a04ee22f1b705959a9cbcbee6ea21446d7b173
+checksum=29c7e839642c1ca012defaf5f3824d485048f6b50965161641656022abd045ce
 
 _setup_env() {
 	export CFLAGS_${RUST_BUILD//-/_}="${CFLAGS_host}" \

@@ -1,6 +1,6 @@
 # Template file for 'kxbps'
 pkgname=kxbps
-version=0.14.1
+version=0.14.2
 revision=1
 build_style=cargo
 build_helper="qmake6"
@@ -15,7 +15,7 @@ maintainer="zenobit <zen@osowoso.org>"
 license="GPL-3.0-or-later"
 homepage="https://github.com/Khame/kxbps"
 distfiles="https://github.com/Khame/kxbps/archive/refs/tags/v${version}.tar.gz"
-checksum=495404cf169b1c71b48c292f9b87e664fbdddc40b8086dbfd9e26c1b0ebca6ae
+checksum=a2d0ee1476c70544c0dbb3056657fdbf87cacfd4fd241bcb1149afd0491e1b71
 
 pre_patch() {
 	mkdir -p .cargo

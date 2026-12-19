@@ -1,28 +1,32 @@
 # Template file for 'fcitx5-lotus'
 pkgname=fcitx5-lotus
-version=7.1.0
+version=7.1.1
 revision=1
 build_style=cmake
-configure_args="-DLOTUS_UINPUT_PROXY_USER=_uinput_proxy -DINSTALL_RUNIT=ON
- -DRUNIT_SV_DIR=/usr/share/examples/sv $(vopt_bool settings BUILD_QML_SETTING)"
+configure_args="$(vopt_bool uinput BUILD_UINPUT)
+ $(vopt_if uinput '-DLOTUS_UINPUT_PROXY_USER=_uinput_proxy -DINSTALL_RUNIT=ON -DRUNIT_SV_DIR=/usr/share/examples/sv')
+ $(vopt_bool settings BUILD_QML_SETTING)"
 hostmakedepends="extra-cmake-modules pkgconf gettext wayland-devel $(vopt_if settings qt6-base)"
-makedepends="libfcitx5-devel libinput-devel eudev-libudev-devel libevdev-devel
- libnotify-devel libxcb-devel dbus-devel wayland-devel $(vopt_if settings qt6-declarative-devel)"
-depends="fcitx5 acl-progs"
+makedepends="libfcitx5-devel libnotify-devel libxcb-devel dbus-devel
+ wayland-devel libX11-devel
+ $(vopt_if settings qt6-declarative-devel)
+ $(vopt_if uinput 'libinput-devel eudev-libudev-devel libevdev-devel')"
+depends="fcitx5 $(vopt_if uinput acl-progs)"
 checkdepends="dbus xvfb-run"
 short_desc="Fcitx5 - Vietnamese IME"
 maintainer="Coolllyn <leanhduc673@gmail.com>"
-license="GPL-3.0-or-later AND MIT"
+license="GPL-3.0-or-later AND MIT AND Zlib"
 homepage="https://github.com/LotusInputMethod/fcitx5-lotus"
 changelog="https://github.com/LotusInputMethod/fcitx5-lotus/releases"
 distfiles="https://github.com/LotusInputMethod/fcitx5-lotus/archive/refs/tags/v${version}.tar.gz>fcitx5-lotus-${version}.tar.gz"
-checksum=27c14b572019f611030095576bf0b5baa561ba52d227fc7564d268e161c06961
+checksum=39415dd99498cf6fd50a372acaa2dc5dc71740ebb31e3b475ee04ef729372e70
 system_accounts="_uinput_proxy"
 _uinput_proxy_groups="input"
 
-build_options="settings"
+build_options="settings uinput"
 desc_option_settings="Build the Qt Quick settings GUI"
-build_options_default="settings"
+desc_option_uinput="Build the Uinput server"
+build_options_default="settings uinput"
 
 subpackages="$(vopt_if settings fcitx5-lotus-settings)"
 
@@ -32,6 +36,7 @@ fi
 
 post_install() {
 	vlicense lotus/LICENSE.bamboo-core
+	vlicense tinygettext/LICENSE.md tinygettext.LICENSE
 	vdoc ${FILESDIR}/README.voidlinux
 }
 

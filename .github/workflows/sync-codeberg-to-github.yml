@@ -76,15 +76,12 @@ jobs:
             }
           fi
 
-          # The guard above guarantees a fast-forward: origin/OCO is an
-          # ancestor of $codeberg_head. A plain push is enough; --force-with-
-          # lease against a URL cannot resolve a remote-tracking lease and
-          # fails with "stale info", so use it only for the force path (with
-          # the explicit expected value).
+          # The guard above guarantees a fast-forward
+          auth=$(printf 'x-access-token:%s' "$GH_PAT" | base64 -w0)
           if [[ "${FORCE:-}" == "true" ]]; then
-            git push "https://x-access-token:${GH_PAT}@github.com/oSoWoSo/oco.git" \
+            git -c "http.extraheader=Authorization: Basic ${auth}" push origin \
               "$codeberg_head:refs/heads/OCO" --force-with-lease="refs/heads/OCO:$(git rev-parse origin/OCO)"
           else
-            git push "https://x-access-token:${GH_PAT}@github.com/oSoWoSo/oco.git" \
+            git -c "http.extraheader=Authorization: Basic ${auth}" push origin \
               "$codeberg_head:refs/heads/OCO"
           fi

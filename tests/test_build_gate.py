@@ -188,5 +188,30 @@ class BuildGateTests(unittest.TestCase):
             self.assertIn("/actions/runs/123", summary)
 
 
+class ProductionGuardTests(unittest.TestCase):
+    def guard(self, event, ref):
+        env = dict(os.environ, EVENT_NAME=event, REF=ref)
+        return subprocess.run(
+            ["bash", str(ROOT / ".github/scripts/write-surfer-production-guard.sh")],
+            env=env, text=True, capture_output=True)
+
+    def test_explicit_workflow_dispatch_may_publish_production_from_any_ref(self):
+        for ref in ("refs/heads/OCO", "refs/heads/autobump/simplex-chat", "refs/heads/feature/x"):
+            with self.subTest(ref=ref):
+                result = self.guard("workflow_dispatch", ref)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_untrusted_events_cannot_publish_production(self):
+        for event, ref in (("push", "refs/heads/autobump/simplex-chat"),
+                           ("workflow_run", "refs/heads/autobump/simplex-chat"),
+                           ("repository_dispatch", "refs/heads/autobump/simplex-chat")):
+            with self.subTest(event=event, ref=ref):
+                self.assertNotEqual(self.guard(event, ref).returncode, 0)
+
+    def test_sparse_branch_publications_never_prune(self):
+        workflow = (ROOT / ".github/workflows/build.yml").read_text()
+        self.assertIn("skip_prune: ${{ needs.detect.outputs.canonical_publish != 'true' }}", workflow)
+
+
 if __name__ == "__main__":
     unittest.main()

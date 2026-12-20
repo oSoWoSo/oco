@@ -29,7 +29,7 @@ license="AGPL-3.0-only AND MIT AND LGPL-2.1-or-later AND custom:EULA"
 homepage="https://github.com/rustdesk/rustdesk"
 _sciter_commit=f33df075d9eb2f8d252cb88f1b2c8096e56197ed
 distfiles="https://github.com/rustdesk/rustdesk/archive/refs/tags/${version}.tar.gz
- https://github.com/rustdesk/hbb_common/archive/fae47e024dd83cef6aaecde0aa7d11731df11649.tar.gz
+ https://github.com/rustdesk/hbb_common/archive/4aa4ed26519b15ede45ca3fa5b955c687b4cd3ae.tar.gz
  https://raw.githubusercontent.com/c-smile/sciter-sdk/${_sciter_commit}/bin.lnx/x64/libsciter-gtk.so>libsciter-gtk-x86_64.so
  https://raw.githubusercontent.com/c-smile/sciter-sdk/${_sciter_commit}/bin.lnx/arm64/libsciter-gtk.so>libsciter-gtk-aarch64.so
  https://raw.githubusercontent.com/c-smile/sciter-sdk/${_sciter_commit}/license.htm>sciter-EULA.htm"

@@ -928,16 +928,16 @@
     "python3-inline-snapshot": {
       "type": "git",
       "repo": "https://github.com/15r10nk/inline-snapshot.git",
-      "version_tag": "{version}",
+      "version_tag": "v{version}",
       "source_template": "srcpkgs/python3-inline-snapshot/template",
-      "source_url": "https://github.com/15r10nk/inline-snapshot/archive/refs/tags/${version}.tar.gz"
+      "source_url": "https://github.com/15r10nk/inline-snapshot/archive/refs/tags/v${version}.tar.gz"
     },
     "python3-linkify-it-py": {
       "type": "package",
       "ecosystem": "PyPI",
       "name": "linkify-it-py",
       "source_template": "srcpkgs/python3-linkify-it-py/template",
-      "source_url": "${PYPI_SITE}/l/linkify_it_py/linkify_it_py-${version}.tar.gz"
+      "source_url": "https://github.com/tsutsu3/linkify-it-py/archive/refs/tags/v${version}.tar.gz"
     },
     "python3-structlog": {
       "type": "git",

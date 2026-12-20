@@ -1,3 +1,3 @@
 site="https://github.com/imputnet/helium-linux/releases/latest"
-pattern='\d+\.\d+\.\d+\.\d+(?=")'
+pattern='releases/tag/\K[0-9]+(\.[0-9]+)+'
 ignore="*1.75*"

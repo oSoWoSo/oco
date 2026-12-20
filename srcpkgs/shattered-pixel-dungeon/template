@@ -1,6 +1,6 @@
 # Template file for 'shattered-pixel-dungeon'
 pkgname=shattered-pixel-dungeon
-version=4.0.3
+version=4.0.4
 revision=1
 hostmakedepends="openjdk17 gradle"
 depends="virtual?java-runtime desktop-file-utils hicolor-icon-theme"
@@ -9,7 +9,7 @@ maintainer="zenobit <zen@osowoso.org>"
 license="GPL-3.0-only"
 homepage="https://github.com/00-Evan/shattered-pixel-dungeon"
 distfiles="https://github.com/00-Evan/shattered-pixel-dungeon/archive/v${version}.tar.gz"
-checksum=c9b18ed2dc279771651d1353a24001efdb309601eedf36073eed0bfe60667f01
+checksum=d62fd7ebeb110a377da78bdd7854376084aa365b06fa8399f048026b51bceae6
 
 do_build() {
 	vsed -i settings.gradle -e 's|include.*:android.*|//&|'

@@ -1,0 +1,20 @@
+# Template file for 'python3-dirty-equals'
+pkgname=python3-dirty-equals
+version=0.11
+revision=1
+build_style=python3-pep517
+# requires unpackaged pytest-examples
+make_check_args="--ignore=tests/test_docs.py"
+hostmakedepends="hatchling"
+checkdepends="python3-pydantic python3-pytest"
+short_desc="Doing dirty (but extremely useful) things with equals"
+maintainer="zenobit <zen@osowoso.org>"
+license="MIT"
+homepage="https://github.com/samuelcolvin/dirty-equals"
+changelog="https://github.com/samuelcolvin/dirty-equals/releases"
+distfiles="${PYPI_SITE}/d/dirty_equals/dirty_equals-${version}.tar.gz"
+checksum=f4ac74ee88f2d11e2fa0f65eb30ee4f07105c5f86f4dc92b09eb1138775027c3
+
+post_install() {
+	vlicense LICENSE
+}

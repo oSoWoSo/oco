@@ -1,9 +1,9 @@
 # Template file for 'luciole'
 pkgname=luciole
-version=1.0.0
+version=1.2.0
 revision=1
 build_style=meson
-make_check_args="--exclude=operation-activity --exclude=thumbnail --exclude=archive-service --print-errorlogs"
+make_check_args="--exclude=file-grid-layout"
 hostmakedepends="pkgconf wayland-devel"
 makedepends="acl-devel cairo-devel fontconfig-devel freetype-devel
  gdk-pixbuf-devel harfbuzz-devel json-c++ libarchive-devel
@@ -12,24 +12,24 @@ makedepends="acl-devel cairo-devel fontconfig-devel freetype-devel
  tomlplusplus-devel wayland-devel wayland-protocols"
 depends="gsettings-desktop-schemas hicolor-icon-theme"
 checkdepends="7zip dbus ffmpeg ffmpegthumbnailer libwebp-devel poppler
- python3 dejavu-fonts-ttf"
+ python3 dejavu-fonts-ttf libheif-pixbuf-loader webp-pixbuf-loader
+ libjxl-plugins"
 short_desc="Native Wayland file manager using Noctalia rendering and controls"
 maintainer="Coolllyn <leanhduc673@gmail.com>"
 license="MIT"
 homepage="https://github.com/noctalia-dev/luciole"
 distfiles="https://github.com/noctalia-dev/luciole/archive/refs/tags/v${version}.tar.gz"
-checksum=024324a26a445ee009e6363c702c669dc2ea383b2148cf37000b3277ebf8a61f
+checksum=129c5b0073b920964cb254d49a4f365b8891a1c38d558cb1e902275323160e08
+
+if [ "$XBPS_TARGET_LIBC" = "musl" ]; then
+	LDFLAGS="-Wl,-z,stack-size=8388608"
+fi
 
 # chroot HOME=/tmp collides with hardcoded /tmp paths in upstream tests
 make_check_pre="env HOME=/tmp/luciole-check-home"
 
 # librsvg 2.59.2 header triggers -Wexpansion-to-defined under -Wpedantic
 CXXFLAGS+=" -Wno-error=expansion-to-defined"
-
-# permission-service SIGSEGVs under musl.
-if [ "$XBPS_TARGET_LIBC" = musl ]; then
-	make_check_args+=" --exclude=permission-service"
-fi
 
 if [ "$XBPS_CHECK_PKGS" ]; then
 	configure_args+=" -Dtests=enabled"

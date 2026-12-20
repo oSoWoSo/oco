@@ -1,6 +1,6 @@
 # Template file for 'brave-browser-bin'
 pkgname=brave-browser-bin
-version=1.100.62
+version=1.101.67
 revision=1
 archs="x86_64 aarch64"
 hostmakedepends="unzip"
@@ -14,10 +14,10 @@ distfiles="https://github.com/brave/brave-browser/releases/download/v${version}/
  https://github.com/brave/brave-browser/releases/download/v${version}/brave-browser-${version}-linux-arm64.zip
  https://github.com/brave/brave-browser/releases/download/v${version}/brave-origin-${version}-linux-amd64.zip
  https://github.com/brave/brave-browser/releases/download/v${version}/brave-origin-${version}-linux-arm64.zip"
-checksum="8d6af65f564ab5af1570565ed0023714337dba8754ca7b19e2033b2925c04fe8
- 20b493cccd9ba62796d82abe0a59f762d6c9799d1319f91ad0dc94e762e34e5b
- 4c0ec8167b4f749cf3dffea6fe078e887824ee32a9afb7b4854b972ef7549ffc
- 65aef0e97ce411289cdf35f57bd65213fe93279f7cdc1be78c73d7dbaebbc670"
+checksum="5d4eea4e935fae41d41845c6ec176ebd8faafdc34d40083943d32a3914558062
+ cc9927c25f46ab51c3c5b20bbfbb6b0655a90af553fdda71f41f6d026c945437
+ 5bd7a0253c29dd5961969ecac4d78b67f36f96d787b6f4c11404bda9cc64dab8
+ a8aa60f0de9c77f717411b6fc4f381070949f1c4c72f14d1ec5650e9826d8462"
 replaces="brave-browser-arm-bin>=0"
 skip_extraction=yes
 nostrip=yes

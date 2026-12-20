@@ -1,6 +1,6 @@
 # Template file for 'cc-switch'
 pkgname=cc-switch
-version=4.0.50
+version=4.0.59
 revision=1
 archs="x86_64* aarch64*"
 build_helper="rust"
@@ -12,7 +12,7 @@ maintainer="zenobit <zen@osowoso.org>"
 license="MIT"
 homepage="https://github.com/farion1231/cc-switch"
 distfiles="https://github.com/farion1231/cc-switch/archive/refs/tags/v${version}.tar.gz"
-checksum=f30069985c1bab46e8f19c180b35b1054ea0df767a0edc78a1a71e7e91bc446c
+checksum=812bf2d6714cead6e2d01aa2192ba6112735626a5d31f8a970517e0059eaf4c4
 
 _setup_env() {
 	if [ -n "$CROSS_BUILD" ]; then

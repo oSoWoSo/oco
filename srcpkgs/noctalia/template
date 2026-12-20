@@ -1,7 +1,7 @@
 # Template file for 'noctalia'
 pkgname=noctalia
-version=5.6.0
-revision=2
+version=5.8.0
+revision=1
 build_style=meson
 build_helper=qemu
 make_check_args="--print-errorlogs"
@@ -20,7 +20,7 @@ license="MIT AND Apache-2.0"
 homepage="https://noctalia.dev"
 changelog="https://noctalia.dev/changelogs/v${version}"
 distfiles="https://github.com/noctalia-dev/noctalia/archive/refs/tags/v${version}.tar.gz"
-checksum="c2f0fcc30bae289ecc39ab495ae68120c5882902371cde14f4f08b8bf14210a1"
+checksum="94f50753f26c9ff382b09e9c9e63389a090bc547611e370e9d35a7bb5c3af0fc"
 
 if [ "$XBPS_TARGET_LIBC" = glibc ]; then
 	makedepends+=" jemalloc-devel"

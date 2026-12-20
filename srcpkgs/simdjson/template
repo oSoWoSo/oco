@@ -1,6 +1,6 @@
 # Template file for 'simdjson'
 pkgname=simdjson
-version=5.3.0
+version=5.4.1
 revision=1
 build_style=cmake
 _data_commit=351949906abde446f0314bf79606fb5d884f5be7
@@ -11,7 +11,7 @@ license="Apache-2.0"
 homepage="https://github.com/simdjson/simdjson"
 distfiles="${homepage}/archive/refs/tags/v${version}.tar.gz
  https://github.com/simdjson/simdjson-data/archive/${_data_commit}.tar.gz>simdjson-data-${_data_commit}.tar.gz"
-checksum="5e59df8bd3fa760937e6a2ca68193399c85b52b5042716700b149a734737dced
+checksum="69441a278d01f834d3af21b6298ed7943afebfd04053b3830d584b2c4149f646
  257371accdfca69814ec88841031bd8183409abf5048fff797df516092b6ded9"
 # Downloads are disabled, so upstream looks for a local copy of the test corpus
 # in dependencies/.cache/simdjson-data; without it ten acceptance tests,

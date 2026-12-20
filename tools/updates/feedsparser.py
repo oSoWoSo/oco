@@ -390,6 +390,27 @@ def load_feeds():
             }
         )
 
+    # Outlines can share one upstream URL while filtering it differently
+    # (opencode / opencode2 both read tags.atom and split v1/v2 with
+    # blocklistRules). Record the sibling names so URL matching can leave a
+    # package to its own outline instead of applying another outline's
+    # filtered result to it.
+    url_groups = {}
+
+    for feed in feeds:
+        key = normalize_url(feed["xml_url"])
+
+        if key:
+            url_groups.setdefault(key, []).append(feed)
+
+    for feed in feeds:
+        key = normalize_url(feed["xml_url"])
+        feed["sibling_names"] = sorted(
+            other["name"]
+            for other in url_groups.get(key, ())
+            if other is not feed
+        )
+
     return feeds
 
 
@@ -577,6 +598,26 @@ def find_packages_for_feed(
                 packages.update(
                     package_names
                 )
+
+    # A sibling outline sharing this URL owns the packages named like it.
+    # Only an outline named after a real package (opencode2) is scoped that
+    # way; an alias feed (brave-origin-bin -> brave-browser-bin) keeps the
+    # URL matches it had before.
+    siblings = {
+        name.casefold()
+        for name in feed.get("sibling_names", ())
+    }
+
+    if (
+        packages
+        and siblings
+        and feed["name"].casefold().strip() in PACKAGES_BY_NAME
+    ):
+        packages = {
+            package
+            for package in packages
+            if package.casefold() not in siblings
+        }
 
     if not packages:
         name = feed["name"].casefold().strip()
@@ -1404,6 +1445,7 @@ def process_feed(
                         "version_text"
                     ],
                 )
+                stats["close"] += 1
                 detail = (
                     f"closed #{open_issue['number']}  "
                     f"(repo {repository_version}.,  "
@@ -1537,6 +1579,7 @@ def main():
         "update": 0,
         "create": 0,
         "sync": 0,
+        "close": 0,
         "obsolete": 0,
         "skip": 0,
         "miss": 0,
@@ -1554,6 +1597,7 @@ def main():
             stats["create"],
             stats["update"],
             stats["sync"],
+            stats["close"],
             stats["obsolete"],
         )
 
@@ -1572,6 +1616,7 @@ def main():
             stats["create"],
             stats["update"],
             stats["sync"],
+            stats["close"],
             stats["obsolete"],
         )
 

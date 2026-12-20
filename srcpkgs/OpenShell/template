@@ -1,6 +1,6 @@
 # Template file for 'OpenShell'
 pkgname=OpenShell
-version=0.1.11
+version=0.1.12
 revision=1
 build_style=cargo
 # sqlite-devel on host: sqlx-macros is a proc-macro loaded by rustc on the
@@ -13,7 +13,7 @@ maintainer="zenobit <zen@osowoso.org>"
 license="Apache-2.0"
 homepage="https://github.com/NVIDIA/OpenShell"
 distfiles="https://github.com/NVIDIA/OpenShell/archive/refs/tags/v${version}.tar.gz"
-checksum=350edee6f3dcef4da264b3e71d95191264d9dc980d448a4e45d3fb4522983617
+checksum=9087c1a6254be8c063eb01352c2d690d4568051169d65cbcf455230a8a662ad2
 
 # Tests need seccomp/DBus/container runtimes; musl test code doesn't compile
 # (upstream libc::ioctl/msghdr type mismatch); prover z3 tests flaky in xbps-src

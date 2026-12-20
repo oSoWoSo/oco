@@ -49,28 +49,31 @@ if [ "$EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/OCO ]; then
 fi
 echo "publish_from_pr=$publish_from_pr" >>"$GITHUB_OUTPUT"
 
-# Fail closed: only an exact OCO ref may publish production, and
-# only ordinary OCO pushes are implicitly production. Dispatch must
-# explicitly choose production; repository_dispatch stays testing.
+# Fail closed: only ordinary OCO pushes publish production implicitly. An
+# explicit manual dispatch requesting production is honored from any ref
+# (autobump/feature branches may need it); repository_dispatch and all other
+# builds stay on testing.
 publish_target=testing
-if [ "$GITHUB_REF" = "refs/heads/OCO" ]; then
-	if [ "$EVENT_NAME" = push ] ||
-		{ [ "$EVENT_NAME" = workflow_dispatch ] && [ "$INPUT_PUBLISH_TARGET" = production ]; }; then
-		publish_target=production
-	fi
+if [ "$GITHUB_REF" = "refs/heads/OCO" ] && [ "$EVENT_NAME" = push ]; then
+	publish_target=production
+elif [ "$EVENT_NAME" = workflow_dispatch ] && [ "$INPUT_PUBLISH_TARGET" = production ]; then
+	publish_target=production
 fi
 repository_prefix=testing
 [ "$publish_target" = production ] && repository_prefix=''
 echo "publish_target=$publish_target" >>"$GITHUB_OUTPUT"
 echo "repository_prefix=$repository_prefix" >>"$GITHUB_OUTPUT"
 
-# A publication prunes orphans against the checked-out templates. That is only
-# safe for branches that represent the canonical package set: OCO (production)
-# and the testing branch (OCO + testing templates). A sparse feature branch
-# publishing to the testing channel must not strip every package it lacks.
+# A publication prunes and tip-validates against the checked-out templates.
+# That is only safe for branches that represent the canonical package set:
+# OCO for production and the testing branch (OCO + testing templates). A
+# sparse feature branch publishing to either destination must not strip every
+# package it lacks, including an explicit production dispatch from a feature
+# branch.
 canonical_publish=false
-if [ "$publish_target" = production ] || [ "${CURRENT_BRANCH:-}" = testing ]; then
-        canonical_publish=true
+if { [ "$publish_target" = production ] && [ "$GITHUB_REF" = "refs/heads/OCO" ]; } ||
+	{ [ "$publish_target" = testing ] && [ "${CURRENT_BRANCH:-}" = testing ]; }; then
+	canonical_publish=true
 fi
 echo "canonical_publish=$canonical_publish" >>"$GITHUB_OUTPUT"
 
@@ -276,8 +279,8 @@ if [ -n "$removed" ]; then
 fi
 
 arch_needed() {
-	local target="$1"
-	for pkg in $packages; do
+	local target="$1" candidates="${2-$packages}"
+	for pkg in $candidates; do
 		pkg_arch_ok "$pkg" "$target" && return 0
 	done
 	return 1
@@ -376,3 +379,23 @@ auto | *)
 	;;
 esac
 echo "matrix={\"config\":[${matrix_configs}]}" >>"$GITHUB_OUTPUT"
+
+# Keep unshipped targets out of the required matrix and autobump release plan.
+compatibility_matrix=""
+compatibility_packages=""
+if [ "$_RUNNER" = auto ]; then
+	for pkg in $packages; do
+		grep -q '^nocross=' "srcpkgs/$pkg/template" && continue
+		compatibility_packages="${compatibility_packages:+$compatibility_packages }$pkg"
+	done
+	matrix_configs=""
+	for arch in i686 armv6l armv6l-musl armv7l armv7l-musl; do
+		arch_needed "$arch" "$compatibility_packages" || continue
+		add_cfg "$arch" "x86_64" "ubuntu-latest" "linux/amd64" 0 false
+	done
+	if [ -n "$matrix_configs" ]; then
+		compatibility_matrix="{\"config\":[${matrix_configs}]}"
+	fi
+fi
+printf 'compatibility_matrix=%s\ncompatibility_packages=%s\n' \
+	"$compatibility_matrix" "$compatibility_packages" >>"$GITHUB_OUTPUT"

@@ -33,4 +33,4 @@ lookup may fail because it cannot open the archive in /usr/share/icu.
 +    target_link_libraries(WebContent PRIVATE ICU::uc)
  elseif (APPLE)
      target_sources(WebContent PRIVATE ../RendererSandboxMacOS.cpp)
- else()
+ elseif (WIN32)

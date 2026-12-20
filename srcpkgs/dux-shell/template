@@ -1,6 +1,6 @@
 # Template file for 'dux-shell'
 pkgname=dux-shell
-version=2.1.2
+version=2.2.1
 revision=1
 build_style=go
 build_helper=qemu
@@ -17,7 +17,7 @@ license="MIT"
 homepage="https://github.com/duxlabs-dev/dux-shell"
 changelog="https://github.com/duxlabs-dev/dux-shell/releases"
 distfiles="https://github.com/duxlabs-dev/dux-shell/archive/refs/tags/v${version}.tar.gz"
-checksum=4990fcd6c359b63b8ce32d97c8b09e3dddb0f71096abec6f1a535445b0039a7f
+checksum=8b304a45d8c04142ad7842abb26c1ad46247079d688d34bfe7b6aec598e25c32
 replaces="DankMaterialShell>=0"
 
 post_install() {

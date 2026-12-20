@@ -1,7 +1,13 @@
 # CI guide
 
 Workflow definitions live in `.github/workflows/`. Edit them directly.
-`./ocoman -u` updates repository metadata and the package list.
+`./ocoman -u` updates the package list and refreshes existing Git OSV identities
+when a template unambiguously uses a tag archive from the same GitHub repository.
+It also refreshes the template evidence (`source_url`) of ecosystem package
+identities when the template's distfile moves, without changing the reviewed
+OSV identity. Review and commit any changes to `config/osv-identities.json` with
+the template update. Ambiguous sources and manually curated identities are not
+rewritten.
 
 ## Repository layout
 
@@ -57,6 +63,17 @@ Check the release run for the publication result.
 Testing-targeted autobump PRs are handled by `testing-merge.yml` without a
 production release. `sync-testing.yml` synchronizes their base before building.
 
+### Compatibility builds
+
+With automatic runner selection, `build.yml` also cross-builds changed packages
+for `i686`, `armv6l`, `armv6l-musl`, `armv7l` and `armv7l-musl` where the templates
+allow the target. Templates declared native-only (`nocross`) are left out.
+These jobs do not run target-side tests, upload release artifacts or participate
+in the build gate. Failures are visible in Actions but do not block publication.
+Autobump release and testing merge still start on workflow completion, so they
+wait for the compatibility jobs to finish. Explicit runner selections keep
+their existing matrix.
+
 ### Binary dependencies
 
 Builds from `refs/heads/testing` and PRs targeting `testing` prefer testing binary
@@ -87,9 +104,29 @@ restrictions, validates the request before and after checking out its source,
 and queues writes per destination with `concurrency.queue: max`. Preserve this
 queue so pending publications cannot be discarded.
 
-Production requires a trusted OCO source. Testing publications from sparse
-feature branches do not prune canonical packages. Removal-only requests do not
-update the build feed.
+Production normally requires a trusted OCO source; the exception is an explicit
+`workflow_dispatch` with `publish_target: production`, which may publish from an
+autobump or feature branch. Such non-OCO publications are sparse and skip
+pruning and canonical-tip validation. The queue orders writers, not commits.
+Before pruning, the writer fetches the destination branch (`OCO` or `testing`)
+without changing the validated source checkout. Only a matching tip may prune
+orphans. Older builds still publish their binaries, but skip automatic pruning
+and drop named removals that are present again at the tip. Dispatch stale
+automatic cleanup requests again from the current tip. If the fetch fails, the
+writer stops before signing or uploading. Sparse testing publications continue
+to skip pruning. Removal-only requests do not update the build feed.
+
+An older build's checkout also cannot know which packages the branch added or
+dropped meanwhile, so the writer validates every artifact against the tip with
+`tools/build/check-publish-sources.py` and discards the ones whose `sourcepkg`
+has no template there, whose subpackage the template no longer declares, or
+whose version it has since superseded. That is what keeps a slow build from
+resurrecting a removed package.
+
+`ocoman` never deletes a remote file by package name alone: old-version
+garbage collection only removes files strictly older than the version being
+published (`pkg_version_is_older`), so a late build cannot delete the binary the
+live index still advertises.
 
 The ordinary publication chain uses `!cancelled()` and explicit successful
 dependency results. Keep these conditions: `sync-testing` is intentionally
@@ -125,7 +162,7 @@ package repositories, signing metadata and public documents must be preserved.
 | `check-workflows.yml` | Audit external action versions |
 | `feed-update.yml` | Create and maintain feed-driven update issues |
 | `scan.yml` | Check upstream versions directly |
-| `vur-check.yml` | External VUR CI integration |
+| `vur-check.yml` | Manual template checks using external VUR CI |
 | `mirror.yml` | PR mirroring and build-result reporting |
 | `sync.yml` | Outbound branch mirrors |
 | `sync-codeberg-to-github.yml` | Inbound fast-forward synchronization with explicit force opt-in |

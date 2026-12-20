@@ -1,6 +1,6 @@
 # Template file for 'dux-gop'
 pkgname=dux-gop
-version=2.1.1
+version=2.2.1
 revision=1
 build_style=go
 go_import_path="github.com/duxlabs-dev/dux-gop"
@@ -11,7 +11,7 @@ maintainer="zenobit <zen@osowoso.org>"
 license="MIT"
 homepage="https://github.com/duxlabs-dev/dux-gop"
 distfiles="https://github.com/duxlabs-dev/dux-gop/archive/refs/tags/v${version}.tar.gz"
-checksum=6577264abfecedd239062e61f46e838f265dd4fd9244381a28bfddc98fb2def7
+checksum=d21cf48a3e62925347d8d98932f9570f29622bd30703d7baedeb85a5a03bb695
 
 post_install() {
 	vlicense LICENSE

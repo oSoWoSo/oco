@@ -167,6 +167,9 @@
 !/srcpkgs/gama
 !/srcpkgs/gh-dash
 !/srcpkgs/gh-lazy
+!/srcpkgs/ghc
+!/srcpkgs/ghc-devel
+!/srcpkgs/ghc-doc
 !/srcpkgs/ghgrab
 !/srcpkgs/glaze
 !/srcpkgs/glaze7
@@ -303,6 +306,8 @@
 !/srcpkgs/pop-sounds-theme
 !/srcpkgs/proxelar
 !/srcpkgs/python3-anysqlite
+!/srcpkgs/python3-dirty-equals
+!/srcpkgs/python3-fakeredis
 !/srcpkgs/python3-geographiclib
 !/srcpkgs/python3-geopy
 !/srcpkgs/python3-hishel
@@ -340,6 +345,7 @@
 !/srcpkgs/simdjson-devel
 !/srcpkgs/simdutf
 !/srcpkgs/simdutf-devel
+!/srcpkgs/simple-sound-theme
 !/srcpkgs/simplex-chat
 !/srcpkgs/simplex-chat-desktop
 !/srcpkgs/skia-ladybird
@@ -387,6 +393,7 @@
 !/srcpkgs/wuffs
 !/srcpkgs/xdg-desktop-portal-cosmic
 !/srcpkgs/xdg-desktop-portal-hyprland
+!/srcpkgs/xdg-desktop-portal-noctalia
 !/srcpkgs/xlibre
 !/srcpkgs/xlibre-apps
 !/srcpkgs/xlibre-input-drivers
@@ -438,4 +445,5 @@
 !/srcpkgs/zalos
 !/srcpkgs/zen-browser-bin
 !/srcpkgs/zig
+!/srcpkgs/zig-0.17
 !/srcpkgs/zmij

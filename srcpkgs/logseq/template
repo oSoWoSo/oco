@@ -1,31 +1,49 @@
 # Template file for 'logseq'
 pkgname=logseq
-version=2.0.2
+version=2.0.4
 revision=1
-#archs="x86_64* aarch64*"
-create_wrksrc=yes
-build_wrksrc="${pkgname}-${version}"
+archs="x86_64* aarch64*"
 hostmakedepends="clojure git nodejs ocaml opam openjdk21 pnpm"
-depends="gtk+3 nss alsa-lib libXScrnSaver libxkbcommon mesa libnotify libXtst"
+depends="alsa-lib at-spi2-atk at-spi2-core atk cairo dbus-libs eudev-libudev
+ expat glib gtk+3 libX11 libXcomposite libXdamage libXext libXfixes libXrandr
+ libXScrnSaver libaio libcups libgbm libgcc libnotify libsecret libstdc++
+ libxcb libxkbcommon libXtst nspr nss pango"
 short_desc="Privacy-first, open-source knowledge management platform"
 maintainer="zenobit <zen@osowoso.org>"
 license="AGPL-3.0-or-later"
 homepage="https://logseq.com"
 distfiles="https://github.com/logseq/logseq/archive/refs/tags/${version}.tar.gz"
-checksum=2c3b46a9277400dd4353e30ccbf10b301624c14b37e764e14713b2f89d8f2241
+checksum=3a37b88148d7f0ab1c6bc9f8fb29f1a7fe1146c8af00b8031d681786a11baa99
 noshlibprovides=yes
 noverifyrdeps=yes
-
 nocross="Logseq contains native Node.js modules that must be built for the target"
+
+case "$XBPS_TARGET_MACHINE" in
+	x86_64*) _appdir="linux-unpacked" ;;
+	aarch64*) _appdir="linux-arm64-unpacked" ;;
+esac
+case "$XBPS_TARGET_MACHINE" in
+	*-musl) depends+=" gcompat" ;;
+esac
 
 pre_build() {
 	opam init --bare --disable-sandboxing --yes
+	opam option --global depext=false
 	opam switch list --short | grep -qx logseq || \
 		opam switch create logseq ocaml-system --yes
 	opam switch set logseq
-	(cd cli && opam install . --deps-only --yes)
+	(cd cli && opam install . --deps-only --yes --no-depexts)
 	pnpm install --frozen-lockfile
 	pnpm --dir cli install --ignore-workspace --frozen-lockfile
+	# Maven Central rate-limits shared CI addresses (HTTP 429); warm the
+	# classpath cache first so a throttled download does not fail the build.
+	for _try in 1 2 3; do
+		clojure -P -M:cljs && break
+		if [ "$_try" -eq 3 ]; then
+			msg_error "failed to resolve Clojure dependencies\n"
+		fi
+		sleep 30
+	done
 }
 
 do_build() {
@@ -33,21 +51,16 @@ do_build() {
 }
 
 do_install() {
-	case "$XBPS_TARGET_MACHINE" in
-		x86_64*) appdir="static/dist/linux-unpacked" ;;
-		aarch64*) appdir="static/dist/linux-arm64-unpacked" ;;
-	esac
-
-	if [ ! -x "${appdir}/logseq" ]; then
-		msg_error "Logseq release build did not produce ${appdir}/logseq\n"
+	if [ ! -x "static/dist/${_appdir}/logseq" ]; then
+		msg_error "Logseq release build did not produce static/dist/${_appdir}/logseq\n"
 	fi
 
 	vmkdir usr/lib/logseq
-	vcopy "${appdir}/." usr/lib/logseq
+	vcopy "static/dist/${_appdir}/." usr/lib/logseq
 	chmod 755 "${DESTDIR}/usr/lib/logseq/logseq"
 	vbin "${FILESDIR}/logseq"
 	vinstall "${FILESDIR}/logseq.desktop" 644 usr/share/applications
-	vinstall "${wrksrc}/${build_wrksrc}/static/icons/logseq.png" 644 \
+	vinstall resources/icons/logseq.png 644 \
 		usr/share/icons/hicolor/512x512/apps
-	vlicense "${wrksrc}/${build_wrksrc}/LICENSE.md"
+	vlicense LICENSE.md
 }

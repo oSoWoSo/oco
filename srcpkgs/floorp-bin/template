@@ -1,6 +1,6 @@
 # Template file for 'floorp-bin'
 pkgname=floorp-bin
-version=12.21.4
+version=12.21.6
 revision=1
 archs="x86_64 aarch64"
 short_desc="Browser built for keeping the Open, Private and Sustainable Web alive"
@@ -9,8 +9,8 @@ license="MPL-2.0"
 homepage="https://github.com/Floorp-Projects/Floorp"
 distfiles="https://github.com/Floorp-Projects/Floorp/releases/download/v${version}/floorp-linux-aarch64.tar.xz
  https://github.com/Floorp-Projects/Floorp/releases/download/v${version}/floorp-linux-x86_64.tar.xz"
-checksum="43c356e7ee9c5d68d855a246e6c1a36e010e38c84895359e64c1cac3eaa13d30
- e25db109d5cb43b848b6302fb1978c043288da94e02cea286fd34a92fedd74fb"
+checksum="cbf5642d0b21877b29fb87833da2cf87e60d11e0a992bf925ba91674256a2aef
+ 831699e2a04b7a1eefac12740f7b696536b78b32e314daa24c58fe9a81d212e3"
 
 do_extract() {
 	vextract "${XBPS_SRCDISTDIR}/${pkgname}-${version}/floorp-linux-${XBPS_TARGET_MACHINE}.tar.xz"

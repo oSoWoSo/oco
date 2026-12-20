@@ -5,8 +5,8 @@ lookup there instead of shipping an ELF data blob inside /usr/share.
 Paths are relative to $wrksrc (the 00-patches hook cds there, not to $build_wrksrc), so
 they carry the tarball's top directory, the same way srcpkgs/arcan patches do.
 
---- a/rustdesk-1.5.3/src/ui.rs
-+++ b/rustdesk-1.5.3/src/ui.rs
+--- a/rustdesk-1.5.5/src/ui.rs
++++ b/rustdesk-1.5.5/src/ui.rs
 @@ -42,16 +42,16 @@
      #[cfg(all(target_os = "linux", feature = "inline"))]
      {

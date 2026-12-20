@@ -1,6 +1,6 @@
 # Template file for 'iruka-xbps'
 pkgname=iruka-xbps
-version=0.2.0
+version=0.2.2
 revision=1
 build_style=meson
 hostmakedepends="pkg-config gettext"
@@ -11,7 +11,7 @@ maintainer="zenobit <zen@osowoso.org>"
 license="WTFPL, BSD-3-Clause"
 homepage="https://github.com/javiercplus/iruka-xbps"
 distfiles="https://github.com/javiercplus/iruka-xbps/archive/refs/tags/${version}.tar.gz"
-checksum=5f1a69202f9e2b5dda461d1c2ace521857f08988bd015f184bb41c03f0127a1b
+checksum=b9ec311c0fd4327402fed6c20a3939634a6987d96a70345a0d3b7884cc55a97e
 
 post_install() {
 	vlicense LICENSE

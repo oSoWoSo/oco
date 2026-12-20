@@ -1,6 +1,6 @@
 # Template file for 'zalos'
 pkgname=zalos
-version=1.6.4
+version=1.6.5
 revision=1
 build_style=cmake
 configure_args="-DZALOS_SYSTEM_OPUS=ON -DZALOS_SYSTEM_YYJSON=ON"
@@ -8,8 +8,8 @@ hostmakedepends="pkgconf qt6-base qt6-declarative-host-tools"
 makedepends="liblzma-devel openssl-devel libzstd-devel
  $(vopt_if openh264 openh264-devel)
  opus-devel qt6-base-devel qt6-declarative-private-devel
- qt6-multimedia-devel qt6-svg-devel qt6-websockets-devel
- yyjson-devel zlib-devel"
+ qt6-multimedia-devel qt6-svg-devel yyjson-devel
+ zlib-devel"
 depends="qt6-imageformats qt6-plugin-sqlite qt6-plugin-tls-openssl"
 checkdepends="dbus dejavu-fonts-ttf"
 short_desc="Lightweight native Qt 6 client for Zalo on Linux"
@@ -18,7 +18,7 @@ license="MIT AND BSD-3-Clause AND OFL-1.1"
 homepage="https://github.com/cpfriend1721994/zalos"
 changelog="https://raw.githubusercontent.com/cpfriend1721994/zalos/refs/heads/main/CHANGELOG.md"
 distfiles="https://github.com/cpfriend1721994/zalos/archive/refs/tags/v${version}.tar.gz"
-checksum=6311374deb75781d2774acb634b3fa58beecc59fcc33e4efd9ed137e5fb7517c
+checksum=eac94f5d035ec8a129e063361acf084a9ac8f7365d14cf35630aafcb5ffa6cd0
 
 build_options="openh264"
 desc_option_openh264="Enable H.264 video calls"

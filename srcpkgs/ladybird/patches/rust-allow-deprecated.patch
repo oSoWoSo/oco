@@ -4,12 +4,12 @@ Void's newer toolchain.
 
 --- a/Meta/CMake/rust_crate.cmake
 +++ b/Meta/CMake/rust_crate.cmake
-@@ -22,7 +22,7 @@
+@@ -14,7 +14,7 @@
  endif()
  
  # Compiler flags shared by Rust libraries, binaries, and tests.
--set(RUSTC_TARGET_FLAGS -Dwarnings ${RUSTC_TARGET_CPU_FLAGS} ${RUSTC_TARGET_FRAME_POINTER_FLAGS})
-+set(RUSTC_TARGET_FLAGS -Dwarnings -Adeprecated ${RUSTC_TARGET_CPU_FLAGS} ${RUSTC_TARGET_FRAME_POINTER_FLAGS})
- list(JOIN RUSTC_TARGET_FLAGS " " RUSTC_TARGET_FLAGS)
- 
- # import_rust_crate(MANIFEST_PATH path/to/Cargo.toml CRATE_NAME name [PANIC_UNWIND] [NO_DEFAULT_FEATURES]
+-set(RUSTC_TARGET_FLAGS -Dwarnings -Csymbol-mangling-version=v0 ${RUSTC_TARGET_CPU_FLAGS} ${RUSTC_TARGET_FRAME_POINTER_FLAGS})
++set(RUSTC_TARGET_FLAGS -Dwarnings -Adeprecated -Csymbol-mangling-version=v0 ${RUSTC_TARGET_CPU_FLAGS} ${RUSTC_TARGET_FRAME_POINTER_FLAGS})
+ if (BUILD_SHARED_LIBS)
+     list(APPEND RUSTC_TARGET_FLAGS --cfg ladybird_shared_libs)
+ endif()

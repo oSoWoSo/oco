@@ -1,8 +1,10 @@
 # Template file for 'waterfox-bin'
 pkgname=waterfox-bin
 version=6.7.10
-revision=1
+revision=2
 archs="x86_64 aarch64"
+conf_files="/opt/waterfox/distribution/policies.json"
+depends="hicolor-icon-theme pciutils"
 short_desc="Fast and private web browser"
 maintainer="zenobit <zen@osowoso.org>"
 license="MPL-2.0"
@@ -25,6 +27,26 @@ do_extract() {
 do_install() {
 	vmkdir opt/waterfox
 	vcopy * opt/waterfox
+	rm -f "${DESTDIR}/opt/waterfox/updater" \
+		"${DESTDIR}/opt/waterfox/updater.ini" \
+		"${DESTDIR}/opt/waterfox/update-settings.ini" \
+		"${DESTDIR}/opt/waterfox/precomplete" \
+		"${DESTDIR}/opt/waterfox/removed-files" \
+		"${DESTDIR}/opt/waterfox/icons/updater.png" \
+		"${DESTDIR}/opt/waterfox/waterfox.sig" \
+		"${DESTDIR}/opt/waterfox/waterfox-bin.sig" \
+		"${DESTDIR}/opt/waterfox/libxul.so.sig" \
+		"${DESTDIR}/opt/waterfox/gmp-clearkey/0.1/libclearkey.so.sig" \
+		"${DESTDIR}/opt/waterfox/waterfox" \
+		"${DESTDIR}/opt/waterfox/libnss3.so" \
+		"${DESTDIR}/opt/waterfox/libnspr4.so" \
+		"${DESTDIR}/opt/waterfox/libssl3.so" \
+		"${DESTDIR}/opt/waterfox/libsmime3.so" \
+		"${DESTDIR}/opt/waterfox/libnssutil3.so" \
+		"${DESTDIR}/opt/waterfox/libplc4.so" \
+		"${DESTDIR}/opt/waterfox/libplds4.so" \
+		"${DESTDIR}/opt/waterfox/libfreeblpriv3.so" \
+		"${DESTDIR}/opt/waterfox/libsoftokn3.so"
 	vbin ${FILESDIR}/waterfox
 	vinstall "${FILESDIR}/waterfox.desktop" 0644 usr/share/applications
 	for res in 16 32 48 64 128; do

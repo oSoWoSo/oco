@@ -1,6 +1,7 @@
 # Template file for 'herdr'
 pkgname=herdr
 version=0.9.5
+revision=1
 archs="x86_64* aarch64*"
 build_style=cargo
 hostmakedepends="zig pkg-config"

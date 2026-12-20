@@ -4,7 +4,7 @@ bit-exact. Keep this acceptance limited to the one affected pixel.
 
 --- a/Tests/LibGfx/TestImageDecoder.cpp
 +++ b/Tests/LibGfx/TestImageDecoder.cpp
-@@ -1542,7 +1542,10 @@
+@@ -1660,7 +1660,10 @@
      // While AVIF YUV contents are defined bit-exact, the YUV->RGB conversion isn't.
      // So pixels changing by 1 or so below is fine if you change code.
      EXPECT_EQ(frame.image->get_pixel(120, 232), Gfx::Color(0xf1, 0xef, 0xf0, 255));

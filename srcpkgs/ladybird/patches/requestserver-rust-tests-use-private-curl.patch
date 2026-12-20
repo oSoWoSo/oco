@@ -1,0 +1,14 @@
+Link the standalone RequestServer Rust test binary to the same private libcurl
+as the browser. The service itself gets its libcurl from CURL::libcurl in CMake.
+
+--- a/Services/RequestServer/Rust/build.rs
++++ b/Services/RequestServer/Rust/build.rs
+@@ -27,7 +27,7 @@
+ const OUR_LIBRARIES: [&str; 3] = ["ak", "unicode", "url"];
+ 
+ /// The libraries of others that the service calls into.
+-const THIRD_PARTY_LIBRARIES: [&str; 3] = ["curl", "sqlite3", "ssl"];
++const THIRD_PARTY_LIBRARIES: [&str; 3] = ["curl-ladybird", "sqlite3", "ssl"];
+ 
+ /// The build directory that the crate is built in, such as Build/release, if it is built in one.
+ fn find_build_directory(out_dir: &Path) -> Option<PathBuf> {

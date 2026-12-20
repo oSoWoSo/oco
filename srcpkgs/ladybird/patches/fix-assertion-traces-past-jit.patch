@@ -1,0 +1,41 @@
+Continue assertion backtraces past a duplicate terminal JIT frame
+
+On AArch64, libunwind can report the same generated return address twice
+and then stop. The frame-pointer walk finds the caller, but the duplicate
+makes the captured trace look as though it successfully unwound that frame.
+Treat that terminal duplicate as the end only when the walks disagree and
+the last matched frame is not in a loaded image.
+
+Reproduced with TestCrashReportGeneratedCode's
+assertion_below_compiled_javascript on AArch64 glibc.
+
+--- a/Libraries/LibCore/CrashHandlerPOSIX.cpp
++++ b/Libraries/LibCore/CrashHandlerPOSIX.cpp
+@@ -240,6 +240,7 @@ size_t CrashHandler::continue_backtrace_past_generated_code(ReadonlySpan<AK::Asser
+     auto left_frame_of_walker = false;
+     auto left_frame_in_no_image = false;
+     auto left_first_frame_on_another_stack = false;
++    FlatPtr last_matched_address = 0;
+     for (;;) {
+         // Inline entries precede their enclosing physical frame, and have its address.
+         auto physical_frame = count;
+@@ -250,12 +251,18 @@ size_t CrashHandler::continue_backtrace_past_generated_code(ReadonlySpan<AK::Asser
+             // A backtrace that goes on from a frame in no image had unwind information for it, as it has for a library
+             // that was loaded after the images were listed. One that ends at the first frame on another stack stopped at
+             // the switch of stacks, as macOS's does.
+-            auto backtrace_lost_its_way = left_frame_of_walker || ((left_frame_in_no_image || left_first_frame_on_another_stack) && backtrace_ended);
++            // libunwind can end with a duplicate of the first frame in generated code.
++            auto backtrace_ended_in_duplicate = physical_frame + 1 == frames.size()
++                && frames[physical_frame].address == last_matched_address;
++            auto backtrace_lost_its_way = left_frame_of_walker
++                || (left_frame_in_no_image && (backtrace_ended || backtrace_ended_in_duplicate))
++                || (left_first_frame_on_another_stack && backtrace_ended);
+             if (!backtrace_lost_its_way || !walk.program_counter())
+                 return frames.size();
+             break;
+         }
+         count = physical_frame + 1;
++        last_matched_address = walk.program_counter();
+ 
+         left_frame_in_no_image = frame_for_address(walk.program_counter()).binary.size == 0;
+         left_first_frame_on_another_stack = walk.moved_to_another_stack();

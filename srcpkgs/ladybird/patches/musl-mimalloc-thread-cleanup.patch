@@ -1,0 +1,50 @@
+On musl with libstdc++, mimalloc can tear down a thread before the C++
+thread-local destructor runs, leaving freed heaps in the partition cache.
+Clear the cache immediately before mimalloc frees the heaps instead, and
+register again if a later thread destructor creates a partition heap.
+
+--- a/AK/kmalloc.cpp
++++ b/AK/kmalloc.cpp
+@@ -160,6 +160,15 @@
+ static constexpr size_t PARTITION_COUNT = to_underlying(HeapPartition::Count);
+ AK_TLS_INITIAL_EXEC static thread_local constinit mi_heap_t* s_partition_heaps[PARTITION_COUNT] {};
+ 
++#    if defined(AK_OS_LINUX) && !defined(AK_LIBC_GLIBC)
++static void clear_partition_heaps()
++{
++    // On musl with libstdc++, C++ TLS destructors are pthread key destructors
++    // too. Clear the cache from mimalloc itself, before it deletes the heaps.
++    for (auto*& heap : s_partition_heaps)
++        heap = nullptr;
++}
++#    else
+ static thread_local bool s_partition_heap_cleanup_has_run = false;
+ 
+ struct PartitionHeapCleanup {
+@@ -188,17 +197,25 @@
+ #    if defined(__clang__)
+ #        pragma clang diagnostic pop
+ #    endif
++#    endif
+ 
+ static mi_heap_t* heap_for_partition(HeapPartition partition)
+ {
+     if (partition == HeapPartition::General)
+         return mi_heap_get_default();
+     VERIFY(static_cast<size_t>(partition) < PARTITION_COUNT);
++#    if !defined(AK_OS_LINUX) || defined(AK_LIBC_GLIBC)
+     if (!s_partition_heap_cleanup_has_run)
+         s_partition_heap_cleanup.register_for_thread();
++#    endif
+     auto*& heap = s_partition_heaps[to_underlying(partition)];
+-    if (!heap) [[unlikely]]
++    if (!heap) [[unlikely]] {
+         heap = mi_heap_new();
++#    if defined(AK_OS_LINUX) && !defined(AK_LIBC_GLIBC)
++        if (heap)
++            mi_thread_set_heap_cleanup(clear_partition_heaps);
++#    endif
++    }
+     return heap;
+ }
+ 

@@ -47,9 +47,11 @@ the [Skipped] section of TestConfig.ini.
              }
 --- a/Tests/LibWeb/TestConfig.ini
 +++ b/Tests/LibWeb/TestConfig.ini
-@@ -1724,3 +1724,5 @@
+@@ -1975,5 +1975,7 @@
  Ref/input/wpt-import/css/css-multicol/multicol-fill-balance-031.html
  ; Needs a keydown without its keyup reported as an interaction, which the Event Timing spec doesn't do until w3c/event-timing#165
  Text/input/wpt-import/event-timing/orphan-keydown.html
 +; ICU 79 hyphenates differently than the 78.3 upstream pins (two of the nine spans do not break)
 +Ref/input/wpt-import/css/css-text/hyphens/hyphens-span-001.html
+ ; Not a test, but a subfile of the secure-contexts tests
+ Text/input/wpt-import/secure-contexts/postMessage-helper.https.html

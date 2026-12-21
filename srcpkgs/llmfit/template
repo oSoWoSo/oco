@@ -1,6 +1,6 @@
 # Template file for 'llmfit'
 pkgname=llmfit
-version=1.1.26
+version=1.1.27
 revision=1
 build_style=cargo
 build_wrksrc="llmfit-tui"
@@ -11,7 +11,7 @@ maintainer="zenobit <zenobit@disroot.org>"
 license="MIT"
 homepage="https://github.com/AlexsJones/llmfit"
 distfiles="https://github.com/AlexsJones/llmfit/archive/refs/tags/v${version}.tar.gz"
-checksum=b84a92db14e14aeaccee8839a13eb2af938f22c4ce1562b5c2693b7ddb837dbd
+checksum=24bf91ecfce1286cad8750432d60b77bda3d0843246ddd5fdf3f4eb9f6b57631
 
 pre_build() {
 	cd ../llmfit-web

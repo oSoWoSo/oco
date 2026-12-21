@@ -1,9 +1,9 @@
 # Template file for 'helium-browser-bin'
 pkgname=helium-browser-bin
 version=0.23.4.1
-revision=1
+revision=2
 archs="x86_64 aarch64"
-depends="gtk+3 libXScrnSaver nss alsa-lib"
+depends="desktop-file-utils hicolor-icon-theme hwids xdg-utils"
 short_desc="Private, fast, and honest web browser based on Chromium (binary build)"
 maintainer="zenobit <zen@osowoso.org>"
 license="GPL-3.0-only, BSD-3-Clause"
@@ -12,6 +12,9 @@ distfiles="https://github.com/imputnet/helium-linux/releases/download/${version}
  https://github.com/imputnet/helium-linux/releases/download/${version}/helium-${version}-arm64_linux.tar.xz"
 checksum="05ecfa04c5a3297046156afccb72c3962d2108fa46d9566399e03a763d3fd3fa
  3a7c85705098e1cf9ec539686e954a7eab4ab1a639402d1f1bd9e52410bb410f"
+skip_extraction=yes
+nopie=yes
+noshlibprovides=yes
 
 do_extract() {
 	local archiv
@@ -25,8 +28,57 @@ do_extract() {
 do_install() {
 	vmkdir usr/lib/helium-browser
 	vcopy * usr/lib/helium-browser
+	rm -f "${DESTDIR}/usr/lib/helium-browser/libEGL.so" \
+		"${DESTDIR}/usr/lib/helium-browser/libGLESv2.so" \
+		"${DESTDIR}/usr/lib/helium-browser/libvulkan.so.1"
+	vsed -i -e 's|CHROME_VERSION_EXTRA=.*|CHROME_VERSION_EXTRA="Void Linux"|' \
+		"${DESTDIR}/usr/lib/helium-browser/helium-wrapper"
 	vbin ${FILESDIR}/helium
 	vinstall helium.desktop 644 usr/share/applications
 	vinstall product_logo_256.png 644 usr/share/pixmaps helium.png
 	vlicense ${FILESDIR}/LICENSE.ungoogled_chromium
+}
+
+helium-browser-bin-qt5_package() {
+	short_desc+=" - Qt5 integration"
+	depends="${sourcepkg}>=${version}_${revision}"
+	pkg_install() {
+		vmove usr/lib/helium-browser/libqt5_shim.so
+	}
+}
+
+helium-browser-bin-qt6_package() {
+	short_desc+=" - Qt6 integration"
+	depends="${sourcepkg}>=${version}_${revision}"
+	pkg_install() {
+		vmove usr/lib/helium-browser/libqt6_shim.so
+	}
+}
+
+helium-browser-bin-i18n_package() {
+	short_desc+=" - translations"
+	depends="${sourcepkg}>=${version}_${revision}"
+	pkg_install() {
+		local f
+		for f in "${DESTDIR}"/usr/lib/helium-browser/locales/*.pak; do
+			case ${f##*/} in
+				en-US*) continue ;;
+			esac
+			vmove "usr/lib/helium-browser/locales/${f##*/}"
+		done
+	}
+}
+
+helium-browser-bin-hyphen_package() {
+	short_desc+=" - hyphenation patterns"
+	depends="${sourcepkg}>=${version}_${revision}"
+	pkg_install() {
+		local f
+		for f in "${DESTDIR}"/usr/lib/helium-browser/hyphen-data/hyph-*.hyb; do
+			case ${f##*/} in
+				hyph-en-us*) continue ;;
+			esac
+			vmove "usr/lib/helium-browser/hyphen-data/${f##*/}"
+		done
+	}
 }

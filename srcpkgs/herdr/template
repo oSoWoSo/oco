@@ -6,7 +6,7 @@ archs="x86_64* aarch64*"
 build_style=cargo
 hostmakedepends="zig pkg-config"
 checkdepends="curl git procps-ng python3"
-short_desc="Multiplexer for human and agents"
+short_desc="Runtime your coding agents live on"
 maintainer="zenobit <zen@osowoso.org>"
 license="Apache-2.0"
 homepage="https://github.com/herdrdev/herdr"
@@ -24,14 +24,15 @@ make_check_args="-- --test-threads=1
  --skip authentication_command_uses_shared_transport_without_askpass_or_host_key_relaxation
  --skip pane_info_and_subscriptions_expose_done_agent_status"
 
+pre_check() {
+	export TMPDIR=/tmp
+	rm -rf "/tmp/.config/herdr" "/tmp/.config/herdr-dev" \
+		"/tmp/.local/state/herdr" "/tmp/.local/state/herdr-dev"
+}
+
 do_check() {
 	: ${make_cmd:=cargo auditable}
 	: ${make_verbose:=-v}
 	${make_cmd} test ${XBPS_VERBOSE+${make_verbose}} --release --locked \
 		--target "${RUST_TARGET}" ${configure_args} ${make_check_args} </dev/null
-}
-
-pre_check() {
-	rm -rf "/tmp/.config/herdr" "/tmp/.config/herdr-dev" \
-		"/tmp/.local/state/herdr" "/tmp/.local/state/herdr-dev"
 }

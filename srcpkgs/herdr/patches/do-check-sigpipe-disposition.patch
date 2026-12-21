@@ -1,0 +1,30 @@
+--- a/src/platform/unix_common.rs
++++ b/src/platform/unix_common.rs
+@@ -254,13 +254,20 @@
+ }
+ 
+ fn set_sigpipe_disposition(handler: libc::sighandler_t) {
+-    let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
+-    action.sa_sigaction = handler;
+-    unsafe {
+-        libc::sigemptyset(&mut action.sa_mask);
+-        // Rust starts with SIGPIPE ignored. If this best-effort transition
+-        // fails, stdout retains the existing Rust behavior.
+-        libc::sigaction(libc::SIGPIPE, &action, std::ptr::null_mut());
++    // Unit tests share one process: switching the global SIGPIPE disposition
++    // to SIG_DFL would let a closed pipe kill an unrelated later test.
++    #[cfg(test)]
++    let _ = handler;
++    #[cfg(not(test))]
++    {
++        let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
++        action.sa_sigaction = handler;
++        unsafe {
++            libc::sigemptyset(&mut action.sa_mask);
++            // Rust starts with SIGPIPE ignored. If this best-effort transition
++            // fails, stdout retains the existing Rust behavior.
++            libc::sigaction(libc::SIGPIPE, &action, std::ptr::null_mut());
++        }
+     }
+ }
+ 

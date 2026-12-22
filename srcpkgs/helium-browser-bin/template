@@ -1,7 +1,7 @@
 # Template file for 'helium-browser-bin'
 pkgname=helium-browser-bin
 version=0.23.4.1
-revision=2
+revision=3
 archs="x86_64 aarch64"
 depends="desktop-file-utils hicolor-icon-theme hwids xdg-utils"
 short_desc="Private, fast, and honest web browser based on Chromium (binary build)"
@@ -30,12 +30,18 @@ do_install() {
 	vcopy * usr/lib/helium-browser
 	rm -f "${DESTDIR}/usr/lib/helium-browser/libEGL.so" \
 		"${DESTDIR}/usr/lib/helium-browser/libGLESv2.so" \
-		"${DESTDIR}/usr/lib/helium-browser/libvulkan.so.1"
+		"${DESTDIR}/usr/lib/helium-browser/libvulkan.so.1" \
+		"${DESTDIR}/usr/lib/helium-browser/apparmor.cfg" \
+		"${DESTDIR}/usr/lib/helium-browser/helium.desktop" \
+		"${DESTDIR}/usr/lib/helium-browser/product_logo_256.png"
 	vsed -i -e 's|CHROME_VERSION_EXTRA=.*|CHROME_VERSION_EXTRA="Void Linux"|' \
 		"${DESTDIR}/usr/lib/helium-browser/helium-wrapper"
+	vsed -i -e 's|/opt/helium/helium|/usr/lib/helium-browser/helium|' \
+		apparmor.cfg
 	vbin ${FILESDIR}/helium
 	vinstall helium.desktop 644 usr/share/applications
 	vinstall product_logo_256.png 644 usr/share/pixmaps helium.png
+	vinstall apparmor.cfg 644 etc/apparmor.d helium-bin
 	vlicense ${FILESDIR}/LICENSE.ungoogled_chromium
 }
 

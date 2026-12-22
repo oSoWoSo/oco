@@ -1,0 +1,44 @@
+# Template file for 'curl-ladybird'
+pkgname=curl-ladybird
+version=8.24.0
+revision=1
+build_style=cmake
+configure_args="-DBUILD_CURL_EXE=OFF -DBUILD_SHARED_LIBS=ON -DBUILD_STATIC_LIBS=OFF
+ -DBUILD_LIBCURL_DOCS=OFF -DBUILD_MISC_DOCS=OFF -DENABLE_CURL_MANUAL=OFF
+ -DCURL_DISABLE_INSTALL=ON -DLIBCURL_OUTPUT_NAME=libcurl-ladybird
+ -DCURL_LIBCURL_SOVERSION=ON -DCURL_LIBCURL_VERSIONED_SYMBOLS=ON
+ -DCURL_LIBCURL_VERSIONED_SYMBOLS_PREFIX=LADYBIRD_
+ -DENABLE_THREADED_RESOLVER=ON -DCURL_DISABLE_LDAP=ON -DCURL_USE_OPENSSL=ON
+ -DCURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
+ -DCURL_ZLIB=ON -DCURL_BROTLI=ON -DCURL_ZSTD=ON -DUSE_NGHTTP2=ON -DUSE_NGTCP2=ON"
+hostmakedepends="pkg-config"
+makedepends="brotli-devel libidn2-devel libpsl-devel libssh2-devel nghttp2-devel
+ nghttp3-devel ngtcp2-devel openssl-devel zlib-devel libzstd-devel"
+depends="ca-certificates"
+short_desc="Private libcurl with Ladybird's content-coding patch"
+maintainer="zenobit <zen@osowoso.org>"
+license="curl"
+homepage="https://curl.se"
+distfiles="https://curl.se/download/curl-${version}.tar.gz"
+checksum=879678355aba249bff88332d297dae28c606dbd435720faa52d166c2abf15ef4
+
+do_install() {
+	local _header
+	vmkdir usr/lib
+	vcopy "${cmake_builddir:-build}/lib/libcurl-ladybird.so*" usr/lib
+	for _header in include/curl/*.h; do
+		vinstall "$_header" 644 usr/include/curl-ladybird/curl
+	done
+	vinstall "${FILESDIR}/CURLConfig.cmake" 644 usr/lib/cmake/curl-ladybird
+	vlicense COPYING
+}
+
+curl-ladybird-devel_package() {
+	depends="${sourcepkg}-${version}_${revision}"
+	short_desc+=" - development files"
+	pkg_install() {
+		vmove usr/include
+		vmove usr/lib/cmake/curl-ladybird
+		vmove usr/lib/libcurl-ladybird.so
+	}
+}

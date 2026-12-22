@@ -122,6 +122,8 @@
 !/srcpkgs/CRC-voiders
 !/srcpkgs/CRC-xlibre
 !/srcpkgs/crush
+!/srcpkgs/curl-ladybird
+!/srcpkgs/curl-ladybird-devel
 !/srcpkgs/cwal
 !/srcpkgs/dankcalendar
 !/srcpkgs/DankMaterialShell

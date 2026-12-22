@@ -1,0 +1,2 @@
+# Keep the release and local patch in sync with Ladybird's vcpkg curl overlay.
+disabled="pinned to the Ladybird curl overlay"

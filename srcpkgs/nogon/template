@@ -1,6 +1,6 @@
 # Template file for 'nogon'
 pkgname=nogon
-version=0.22.0
+version=0.23.0
 revision=1
 build_style=go
 go_import_path="github.com/asciimoo/nogon"
@@ -12,7 +12,7 @@ license="AGPL-3.0-only"
 homepage="https://github.com/asciimoo/nogon"
 changelog="https://raw.githubusercontent.com/asciimoo/nogon/refs/heads/master/CHANGELOG.md"
 distfiles="https://github.com/asciimoo/nogon/archive/refs/tags/v${version}.tar.gz"
-checksum=e78fe5fb2d8c612f06104605aa234c8840eab0f14146829757706b59258c0154
+checksum=caabb15349dc06a6c9e4ddc8cd0a5605851ea4eacb15835797a0c57be17eaf5c
 replaces="hister>=0"
 
 do_build() {

@@ -1,6 +1,6 @@
 # Template file for 'vibepanel'
 pkgname=vibepanel
-version=0.18.0
+version=0.19.0
 revision=1
 build_style=cargo
 hostmakedepends="pkg-config"
@@ -13,7 +13,7 @@ license="MIT"
 homepage="https://github.com/prankstr/vibepanel"
 changelog="https://github.com/prankstr/vibepanel/releases"
 distfiles="https://github.com/prankstr/vibepanel/archive/refs/tags/v${version}.tar.gz"
-checksum=cfed06702174c9346be12c9d640f1a8fd65b8c2947f83f2696462a1e6fb9d579
+checksum=3718f82c8d5f93949a568b267596da190308f64bf8cab7d9435ac459272cb56d
 make_check_pre="dbus-run-session"
 
 do_install() {

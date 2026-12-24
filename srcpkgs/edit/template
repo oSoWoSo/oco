@@ -1,22 +1,24 @@
 # Template file for 'edit'
 pkgname=edit
-version=2.0.0
-revision=2
+version=2.1.0
+revision=1
 build_style=cargo
+make_check_args="--tests"
 make_install_args="--path crates/edit"
-checkdepends="pkgconf libzstd-devel libicu78"
+checkdepends="pkgconf libzstd-devel icu-devel"
 short_desc="Simple editor for simple needs"
 maintainer="Coolllyn <leanhduc673@gmail.com>"
 license="MIT"
 homepage="https://github.com/microsoft/edit"
 changelog="https://github.com/microsoft/edit/releases"
 distfiles="https://github.com/microsoft/edit/archive/refs/tags/v${version}.tar.gz"
-checksum=f35da309c5f3d92b10e5c4b2267e4d5e29d809b2aa460e80326b11f7feba72a5
+checksum=fc67be6f84c0fbc864610195ed8c96f806cc47836edfd0e1205a743fc7ecbd3c
 replaces="msedit>=0"
 
-export EDIT_CFG_ICUUC_SONAME=libicuuc.so.78
-export EDIT_CFG_ICUI18N_SONAME=libicui18n.so.78
-export EDIT_CFG_ICU_RENAMING_VERSION=78
+# keep in sync with libicu
+export EDIT_CFG_ICUUC_SONAME=libicuuc.so.79
+export EDIT_CFG_ICUI18N_SONAME=libicui18n.so.79
+export EDIT_CFG_ICU_RENAMING_VERSION=79
 
 post_patch() {
 	vsed -i 's|^Exec=edit %F$|Exec=msedit %F|' assets/com.microsoft.edit.desktop

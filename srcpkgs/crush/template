@@ -1,6 +1,6 @@
 # Template file for 'crush'
 pkgname=crush
-version=1.1.0
+version=1.2.0
 revision=1
 build_style=go
 go_import_path=github.com/charmbracelet/crush
@@ -10,7 +10,7 @@ license="FSL-1.1-MIT"
 homepage="https://github.com/charmbracelet/crush"
 changelog="https://github.com/charmbracelet/crush/releases"
 distfiles="https://github.com/charmbracelet/crush/archive/refs/tags/v${version}.tar.gz"
-checksum=99a2e89e2aaa12e1161c87952a3139ba77311cfa4a11b13c2d3d9bfaf24a8ad4
+checksum=de14f081c98e051fbc3b4e22fabc4d436315287626ebdeae70e645d721c7b52f
 repository=nonfree
 make_check=no # No tests provided
 conf_files="/etc/crush/crush.json"

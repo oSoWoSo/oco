@@ -1,6 +1,6 @@
 # Template file for 'nightcap'
 pkgname=nightcap
-version=0.6.1
+version=0.7.2
 revision=1
 archs="x86_64*"
 build_style=cmake
@@ -23,7 +23,7 @@ license="Apache-2.0"
 homepage="https://github.com/CoderDayton/nightcap"
 changelog="https://raw.githubusercontent.com/CoderDayton/nightcap/refs/heads/main/CHANGELOG.md"
 distfiles="https://github.com/CoderDayton/nightcap/archive/refs/tags/v${version}.tar.gz"
-checksum=a5b7d0538e0b9d898b19b6e8c2940a3f8f159bf570f168fabadfaf492328fdec
+checksum=9b0e0883685aa78ead180e5079633130f5a4e77e74c65049254f197fa66b45fa
 
 # tests fetch googletest from the network and cannot run offline
 make_check=no

@@ -1,0 +1,19 @@
+commit 23c75bec023e0f8edbf42ecd2e7cd6fb2bfb3799
+Author: Coolllyn <leanhduc673@gmail.com>
+Date:   Fri Dec 25 10:30:26 2026 +0700
+
+    tests: add musl fallback for heapInUse()
+
+diff --git a/tests/test_system_support.h b/tests/test_system_support.h
+index 825fa3b..adfbc9c 100644
+--- a/tests/test_system_support.h
++++ b/tests/test_system_support.h
+@@ -247,4 +247,8 @@ inline qint64 heapInUse() {
+     const struct mallinfo2 info = mallinfo2();
+     return qint64(info.uordblks + info.hblkhd);
+ }
++#else
++inline qint64 heapInUse() {
++    return vmRssKb() * 1024;
++}
+ #endif

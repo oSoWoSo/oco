@@ -1,6 +1,6 @@
 # Template file for 'Bottles'
 pkgname=Bottles
-version=67.12
+version=67.13
 revision=1
 archs="x86_64*"
 build_style=meson
@@ -18,7 +18,7 @@ maintainer="zenobit <zen@osowoso.org>"
 license="GPL-3.0-only"
 homepage="https://usebottles.com"
 distfiles="https://github.com/bottlesdevs/Bottles/archive/refs/tags/${version}.tar.gz"
-checksum=1bf12b4441655eafcf59b3ca43644aace621e089df5adcfedb50d983c36c4447
+checksum=9aad386264008aa136bb4700b398c706ad46ce348df73e33865cfaa52c8c8d7c
 
 # Multilib/umu-launcher are only available on glibc x86_64.
 case "$XBPS_TARGET_MACHINE" in

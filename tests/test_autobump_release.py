@@ -273,12 +273,22 @@ class CheckPrTests(unittest.TestCase):
                                          allow_merged=True, repo_root=root),
                          ["hyprgraphics", "hyprland"])
 
-    def test_a_pack_branch_with_a_template_outside_its_pack_is_rejected(self):
+    def test_a_pack_branch_accepts_an_outside_consumer_alongside_a_member(self):
         root = self.make_repo_root("hypr", "hyprgraphics")
         head_ref = "autobump/hypr"
         pr = self.pr_for_branch(head_ref, 2)
         plan = dict(self.plan, head_ref=head_ref, packages="beta hyprgraphics")
         files = self.files(["srcpkgs/beta/template", "srcpkgs/hyprgraphics/template"])
+        self.assertEqual(release.check_pr(pr, files, repo="oSoWoSo/oco", plan=plan,
+                                         allow_merged=True, repo_root=root),
+                         ["beta", "hyprgraphics"])
+
+    def test_a_pack_branch_without_any_changed_member_is_rejected(self):
+        root = self.make_repo_root("hypr", "hyprgraphics")
+        head_ref = "autobump/hypr"
+        pr = self.pr_for_branch(head_ref, 1)
+        plan = dict(self.plan, head_ref=head_ref, packages="beta")
+        files = self.files(["srcpkgs/beta/template"])
         with self.assertRaisesRegex(ValueError, "Autobump branch target"):
             release.check_pr(pr, files, repo="oSoWoSo/oco", plan=plan,
                              allow_merged=True, repo_root=root)

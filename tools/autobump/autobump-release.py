@@ -135,7 +135,8 @@ def check_pr(pr: dict, files: list, *, repo: str, plan: dict, allow_merged: bool
     packs = pack_association(repo_root) if repo_root is not None else {}
     named_pack = branch_target_package(head_ref, set(packs.values()))
     if named_pack is not None:
-        target_matches = all(packs.get(package) == named_pack for package in packages)
+        # A pack bump may also raise revisions of consumers outside the pack.
+        target_matches = any(packs.get(package) == named_pack for package in packages)
     else:
         # Older branches are named after a package, which need not be updated
         # itself if another member of its pack was updated instead.

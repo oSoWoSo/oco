@@ -1,0 +1,27 @@
+Hyprgraphics also defines SPixelBuffer. Qualify Hyprtoolkit's type in the
+screencopy implementation to match the declaration and avoid ambiguous lookup.
+
+Backport of upstream commits:
+https://github.com/hyprwm/hyprtoolkit/commit/fd1518895428a94f5c54121e7e68234907702506
+https://github.com/hyprwm/hyprtoolkit/commit/b656e92b0bc2e2b1cb16371d5844e544b337bf7d
+
+--- a/src/screencopy/WaylandScreencopyFrame.cpp
++++ b/src/screencopy/WaylandScreencopyFrame.cpp
+@@ -41,7 +41,7 @@ std::expected<SDMABUF, eScreencopyError> CWaylandScreencopyFrame::exportDMABUF()
+     return result;
+ }
+ 
+-std::expected<SPixelBuffer, eScreencopyError> CWaylandScreencopyFrame::readPixels(const std::optional<CBox>& region) {
++std::expected<Hyprtoolkit::SPixelBuffer, eScreencopyError> CWaylandScreencopyFrame::readPixels(const std::optional<CBox>& region) {
+     const CBox FULL = {{}, size()};
+     const auto BOX  = region ? region->copy().round().intersection(FULL) : FULL;
+     if (BOX.empty())
+@@ -58,7 +58,7 @@ std::expected<Hyprtoolkit::SPixelBuffer, eScreencopyError> CWaylandScreencopyFra
+     if (m_transform != HYPRUTILS_TRANSFORM_NORMAL)
+         pixels = Transform::pixelsToUpright(pixels, BOX.size(), m_transform);
+ 
+-    return SPixelBuffer{.size = BOX.size(), .data = std::move(pixels)};
++    return Hyprtoolkit::SPixelBuffer{.size = BOX.size(), .data = std::move(pixels)};
+ }
+ 
+ SP<IRendererTexture> CWaylandScreencopyFrame::texture(eImageFitMode fitMode) {

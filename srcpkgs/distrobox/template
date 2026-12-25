@@ -1,34 +1,22 @@
 # Template file for 'distrobox'
 pkgname=distrobox
-version=1.8.2.6
+version=2.0.0
 revision=1
-depends="curl"
+build_style=gnu-makefile
+build_helper=go
+make_build_args="VERSION=${version}"
+make_install_args="${make_build_args}"
+make_use_env=yes
+make_check_target=test
+hostmakedepends="go"
 short_desc="Podman/Docker wrapper to use any linux distribution in your terminal"
 maintainer="zenobit <zen@osowoso.org>"
 license="GPL-3.0-or-later"
 homepage="https://distrobox.it/"
 distfiles="https://github.com/89luca89/distrobox/archive/${version}.tar.gz"
-checksum=693c85f44720f9c2be8691141eaa1dc2773ee37e63ae02fff8b838dcf54c413e
-
-do_install() {
-	# binaries
-	vbin distrobox
-	vbin distrobox-assemble
-	vbin distrobox-create
-	vbin distrobox-enter
-	vbin distrobox-ephemeral
-	vbin distrobox-export
-	vbin distrobox-generate-entry
-	vbin distrobox-host-exec
-	vbin distrobox-init
-	vbin distrobox-list
-	vbin distrobox-rm
-	vbin distrobox-stop
-	vbin distrobox-upgrade
-}
+checksum=8961851ab75f760dd64486f474d192758922ba6087bc3abf57b6cc7e356fd75a
 
 post_install() {
-	# docs
 	vdoc docs/README.md
 	vdoc docs/compatibility.md
 	vdoc docs/featured_articles.md
@@ -41,20 +29,4 @@ post_install() {
 	vdoc docs/posts/run_latest_gnome_kde_hyprland_on_distrobox.md
 	vdoc docs/posts/run_libvirt_in_distrobox.md
 	vdoc docs/posts/steamdeck_guide.md
-	# manpages
-	for f in man/man1/*; do
-		vman "$f"
-	done
-	# icons
-	vinstall icons/terminal-distrobox-icon.svg 644 usr/share/icons/hicolor/scalable/apps
-	for sz in 16 22 24 32 36 48 64 72 96 128 256; do
-		vinstall icons/hicolor/${sz}x${sz}/apps/terminal-distrobox-icon.png 644 usr/share/icons/hicolor/${sz}x${sz}/apps
-	done
-	# completion
-	for c in completions/bash/*; do
-		vcompletion "$c" bash "$c"
-	done
-	for c in completions/zsh/*; do
-		vcompletion "$c" zsh "$c"
-	done
 }

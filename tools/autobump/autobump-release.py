@@ -107,6 +107,34 @@ def branch_target_package(head_ref: str, known_packages: set[str]) -> str | None
     return None
 
 
+def check_shlibs_patch(item: dict, packages: set[str], repo_root: Path | None) -> None:
+    patch = item.get("patch")
+    if item["status"] != "modified" or not isinstance(patch, str) or not patch.startswith("@@ "):
+        raise ValueError("Missing or unsupported shlibs_append patch")
+
+    # GitHub can omit or truncate patches. Check both change counts before
+    # trusting the file-level exception, and inspect deletions as well as additions.
+    changed = [line for line in patch.split("\n") if line.startswith(("+", "-"))]
+    additions = sum(line.startswith("+") for line in changed)
+    require(bool(changed) and additions == item.get("additions") and
+            len(changed) - additions == item.get("deletions"),
+            "Incomplete shlibs_append patch")
+    for line in changed:
+        row = re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._+~-]*[ \t]+"
+                           r"([A-Za-z0-9][A-Za-z0-9._+-]*)-[0-9][A-Za-z0-9._+~]*_[0-9]+[ \t]*",
+                           line[1:])
+        if row is None:
+            raise ValueError("Invalid shlibs_append mapping in patch")
+        provider = row[1]
+        if provider in packages:
+            continue
+        if repo_root is not None:
+            alias = repo_root / "srcpkgs" / provider
+            if alias.is_symlink() and str(alias.readlink()) in packages:
+                continue
+        raise ValueError(f"shlibs_append provider is not a changed package: {provider}")
+
+
 def check_pr(pr: dict, files: list, *, repo: str, plan: dict, allow_merged: bool,
              repo_root: Path | None = None):
     number = int(plan["pr_number"])
@@ -148,7 +176,7 @@ def check_pr(pr: dict, files: list, *, repo: str, plan: dict, allow_merged: bool
     require(target_matches, "Autobump branch target is not among the changed packages")
 
     def allowed_change(path: str) -> bool:
-        return path == "README.md" or path == "config/autobump-dependencies.tsv" or any(
+        return path in {"README.md", "config/autobump-dependencies.tsv", "shlibs_append"} or any(
             path.startswith(f"srcpkgs/{package}/") for package in packages)
 
     require(all(allowed_change(path) for path in paths),
@@ -158,6 +186,9 @@ def check_pr(pr: dict, files: list, *, repo: str, plan: dict, allow_merged: bool
     require(set(plan["packages"].split()) == set(packages),
             "Build plan does not match the changed packages")
     require(not plan.get("removed", "").strip(), "Autobump PR unexpectedly removes packages")
+    for item in files:
+        if item["filename"] == "shlibs_append":
+            check_shlibs_patch(item, set(packages), repo_root)
     return packages
 
 

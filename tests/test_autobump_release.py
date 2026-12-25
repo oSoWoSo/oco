@@ -371,6 +371,51 @@ class CheckPrTests(unittest.TestCase):
                             "src/other.txt"]),
                 repo="oSoWoSo/oco", plan=self.plan, allow_merged=True)
 
+    def check_shlibs(self, metadata: dict, repo_root: Path | None = None):
+        files = self.files(["srcpkgs/alpha/template", "shlibs_append"])
+        files[1].update(metadata)
+        return release.check_pr(self.pr_for_branch("autobump/alpha", len(files)),
+                                files, repo="oSoWoSo/oco", plan=dict(self.plan, packages="alpha"),
+                                allow_merged=True, repo_root=repo_root)
+
+    def test_a_soname_update_for_a_changed_package_is_accepted(self):
+        self.assertEqual(self.check_shlibs({
+            "additions": 1, "deletions": 1,
+            "patch": "@@ -1,2 +1,2 @@\n-libalpha.so.7 alpha-1.0_1\n"
+                     "+libalpha.so.8 alpha-2.0_1\n libbeta.so.1 beta-1.0_1",
+        }), ["alpha"])
+
+    def test_a_soname_for_a_trusted_subpackage_alias_is_accepted(self):
+        root = self.make_repo_root("alpha-pack", "alpha")
+        (root / "srcpkgs" / "alpha-libs").symlink_to("alpha")
+        self.assertEqual(self.check_shlibs({
+            "additions": 1, "deletions": 0,
+            "patch": "@@ -0,0 +1 @@\n+libalpha.so.8 alpha-libs-2.0_1",
+        }, root), ["alpha"])
+
+    def test_a_soname_change_to_an_unrelated_provider_is_rejected(self):
+        for removed, added in (("alpha", "alpha-extra"), ("beta", "alpha")):
+            with self.subTest(removed=removed, added=added):
+                with self.assertRaisesRegex(ValueError, "shlibs_append"):
+                    self.check_shlibs({
+                        "additions": 1, "deletions": 1,
+                        "patch": f"@@ -1 +1 @@\n-libalpha.so.7 {removed}-1.0_1\n"
+                                 f"+libalpha.so.8 {added}-2.0_1",
+                    })
+
+    def test_missing_or_incomplete_soname_patch_is_rejected(self):
+        for patch in (None, "@@ -1 +1 @@\n-libalpha.so.7 alpha-1.0_1"):
+            with self.subTest(patch=patch):
+                with self.assertRaisesRegex(ValueError, "shlibs_append"):
+                    self.check_shlibs({"additions": 1, "deletions": 1, "patch": patch})
+
+    def test_a_malformed_soname_row_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "shlibs_append"):
+            self.check_shlibs({
+                "additions": 1, "deletions": 0,
+                "patch": "@@ -0,0 +1 @@\n+libalpha.so.8 alpha-2.0_1 extra",
+            })
+
     def test_an_added_template_outside_the_plan_is_rejected(self):
         files = self.files(["srcpkgs/alpha/template", "srcpkgs/beta/template"])
         files[0] = {"filename": "srcpkgs/alpha/template", "status": "added"}

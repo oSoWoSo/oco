@@ -132,22 +132,20 @@ def check_pr(pr: dict, files: list, *, repo: str, plan: dict, allow_merged: bool
     require(bool(template_paths), "Autobump PR must modify at least one package template")
     packages = [path.split("/")[1] for path in template_paths]
     require(len(set(packages)) == len(packages), "Duplicate package template in PR file list")
-    target = branch_target_package(head_ref, set(packages))
-    if target is None and repo_root is not None:
-        # A pack batch is named after the requested package (the issue
-        # target), which may not itself be modified when only its pack
-        # members have an upstream update. Accept the branch when the
-        # target and the changed set belong to the same configured pack.
-        known = set(packages) | set(pack_association(repo_root))
-        target = branch_target_package(head_ref, known)
-        if target not in packages:
-            packs = pack_association(repo_root)
-            target_pack = packs.get(target)
-            require(target_pack is not None and
-                    any(packs.get(package) == target_pack for package in packages),
-                    "Autobump branch target is not among the changed packages")
+    packs = pack_association(repo_root) if repo_root is not None else {}
+    named_pack = branch_target_package(head_ref, set(packs.values()))
+    if named_pack is not None:
+        target_matches = all(packs.get(package) == named_pack for package in packages)
     else:
-        require(target in packages, "Autobump branch target is not among the changed packages")
+        # Older branches are named after a package, which need not be updated
+        # itself if another member of its pack was updated instead.
+        target = branch_target_package(head_ref, set(packages) | packs.keys())
+        target_pack = packs.get(target) if target is not None else None
+        target_matches = target in packages or (
+            target_pack is not None and any(packs.get(package) == target_pack for package in packages)
+        )
+    require(target_matches, "Autobump branch target is not among the changed packages")
+
     def allowed_change(path: str) -> bool:
         return path == "README.md" or path == "config/autobump-dependencies.tsv" or any(
             path.startswith(f"srcpkgs/{package}/") for package in packages)

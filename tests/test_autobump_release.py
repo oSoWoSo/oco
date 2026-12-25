@@ -256,6 +256,33 @@ class CheckPrTests(unittest.TestCase):
             encoding="utf-8")
         return root
 
+    def pr_for_branch(self, head_ref: str, changed_files: int) -> dict:
+        return dict(self.pr, changed_files=changed_files,
+                    head={"repo": {"full_name": "oSoWoSo/oco"},
+                          "sha": "a" * 40, "ref": head_ref})
+
+    def test_a_batch_named_after_the_configured_pack_is_accepted(self):
+        root = self.make_repo_root("hypr", "hyprgraphics", "hyprland")
+        (root / "config" / "autobump-packs.tsv").write_text(
+            "hypr\thypr*\n", encoding="utf-8")
+        head_ref = "autobump/hypr"
+        pr = self.pr_for_branch(head_ref, 2)
+        plan = dict(self.plan, head_ref=head_ref, packages="hyprgraphics hyprland")
+        files = self.files(["srcpkgs/hyprgraphics/template", "srcpkgs/hyprland/template"])
+        self.assertEqual(release.check_pr(pr, files, repo="oSoWoSo/oco", plan=plan,
+                                         allow_merged=True, repo_root=root),
+                         ["hyprgraphics", "hyprland"])
+
+    def test_a_pack_branch_with_a_template_outside_its_pack_is_rejected(self):
+        root = self.make_repo_root("hypr", "hyprgraphics")
+        head_ref = "autobump/hypr"
+        pr = self.pr_for_branch(head_ref, 2)
+        plan = dict(self.plan, head_ref=head_ref, packages="beta hyprgraphics")
+        files = self.files(["srcpkgs/beta/template", "srcpkgs/hyprgraphics/template"])
+        with self.assertRaisesRegex(ValueError, "Autobump branch target"):
+            release.check_pr(pr, files, repo="oSoWoSo/oco", plan=plan,
+                             allow_merged=True, repo_root=root)
+
     def test_a_pack_batch_named_after_the_unmodified_requested_package_is_accepted(self):
         # Issue #1053 asked to bump sonic-namespace, but only its pack
         # members had an upstream update. The branch is named after the

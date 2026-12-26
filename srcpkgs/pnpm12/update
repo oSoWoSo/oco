@@ -1,0 +1,2 @@
+# Keep the release and architecture checksums in sync with Trilium's packageManager pin.
+disabled="pinned build tool version"

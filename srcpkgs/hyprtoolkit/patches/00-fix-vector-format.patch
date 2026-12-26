@@ -1,27 +1,28 @@
-# Fix logger format string when logging vector<string> values.
-# The original code tried to directly format a vector which doesn't work
-# with fmt::format. Added joinThemeDirs() helper to join vector elements
-# into a comma-separated string before logging.
---- a/src/system/Icons.cpp	2026-09-09 18:32:16.000000000 +0200
-+++ b/src/system/Icons.cpp	2026-09-19 13:59:40.205516450 +0200
-@@ -36,6 +36,16 @@
+GCC 14's libstdc++ cannot format a vector of strings. Join the theme
+directories before passing them to the logger.
+
+--- a/src/system/Icons.cpp
++++ b/src/system/Icons.cpp
+@@ -14,6 +14,7 @@
+ #include <hyprutils/string/VarList2.hpp>
+ #include <hyprutils/utils/ScopeGuard.hpp>
+ #include <ranges>
++#include <string_view>
+
+ extern "C" {
+ #include "iniparser.h"
+@@ -36,6 +37,10 @@
      return trim(std::string((std::istreambuf_iterator<char>(file)), (std::istreambuf_iterator<char>())));
  }
- 
+
 +static std::string joinThemeDirs(const std::vector<std::string>& themeDirs) {
-+    std::string result;
-+
-+    for (const auto& themeDir : themeDirs) {
-+        result += result.empty() ? themeDir : ", " + themeDir;
-+    }
-+
-+    return result;
++    return themeDirs | std::views::join_with(std::string_view{", "}) | std::ranges::to<std::string>();
 +}
 +
  static std::vector<std::string> getXDGIconThemeDirsFromEnv() {
      auto dataDirs    = Env::getEnv("XDG_DATA_DIRS").value_or("/usr/local/share/:/usr/share/");
      auto dataHomeDir = std::string(Env::getEnv("XDG_DATA_HOME").value_or("~/.local/share/"));
-@@ -120,7 +130,7 @@
+@@ -120,7 +125,7 @@
              // try to find it
              auto themeDir = getThemeDir(iconTheme);
              if (themeDir && !themeDir->empty()) {
@@ -29,9 +30,9 @@
 +                g_logger->log(HT_LOG_TRACE, "CSystemIconFactory: Found {} as default fallback", joinThemeDirs(*themeDir));
                  return themeDir;
              }
- 
-@@ -240,7 +250,7 @@
- 
+
+@@ -245,7 +250,7 @@
+
              auto inheritTheme = getThemeDir(trim(std::string{inheritName}));
              if (inheritTheme) {
 -                g_logger->log(HT_LOG_TRACE, "CSystemIconFactory: parsing inherited theme {}", *inheritTheme);

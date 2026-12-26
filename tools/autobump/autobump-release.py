@@ -198,11 +198,26 @@ def check_pr(pr: dict, files: list, *, repo: str, plan: dict, allow_merged: bool
         return path in metadata or any(
             path.startswith(f"srcpkgs/{package}/") for package in packages)
 
+    def patch_owner(path: str) -> str | None:
+        match = re.fullmatch(r"srcpkgs/([^/]+)/patches/[^/]+\.(?:diff|patch)", path)
+        return match[1] if match else None
+
+    def allowed_status(item: dict) -> bool:
+        status = item["status"]
+        if status in {"added", "modified"}:
+            return True
+        owner = patch_owner(item["filename"])
+        if owner not in packages:
+            return False
+        # GitHub can report a patch replacement as a rename. Check both paths.
+        return status == "removed" or (
+            status == "renamed" and patch_owner(item.get("previous_filename") or "") == owner)
+
     refused_paths = sorted(path for path in paths if not allowed_change(path))
     if refused_paths:
         raise ValueError(f"Unexpected modified files in autobump PR: {refused_paths}")
     refused_statuses = sorted((item["filename"], item["status"]) for item in files
-                              if item["status"] not in {"added", "modified"})
+                              if not allowed_status(item))
     if refused_statuses:
         raise ValueError(f"Unexpected deleted/renamed files: {refused_statuses}")
     planned, changed = set(plan["packages"].split()), set(packages)

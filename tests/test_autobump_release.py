@@ -353,6 +353,52 @@ class CheckPrTests(unittest.TestCase):
             repo="oSoWoSo/oco", plan=plan, allow_merged=True)
         self.assertEqual(packages, ["alpha"])
 
+    def test_patch_replacement_under_a_changed_package_is_accepted(self):
+        changes = (
+            [{"filename": "srcpkgs/alpha/patches/obsolete.patch", "status": "removed"},
+             {"filename": "srcpkgs/alpha/patches/replacement.diff", "status": "added"}],
+            [{"filename": "srcpkgs/alpha/patches/replacement.diff", "status": "renamed",
+              "previous_filename": "srcpkgs/alpha/patches/obsolete.patch"}],
+        )
+        for patches in changes:
+            with self.subTest(patches=patches):
+                files = self.files(["srcpkgs/alpha/template"]) + patches
+                pr = self.pr_for_branch("autobump/alpha", len(files))
+                self.assertEqual(release.check_pr(
+                    pr, files, repo="oSoWoSo/oco", plan=dict(self.plan, packages="alpha"),
+                    allow_merged=True), ["alpha"])
+
+    def test_other_file_deletions_are_still_rejected(self):
+        for path in ("srcpkgs/beta/template", "srcpkgs/alpha/patches/series",
+                     "srcpkgs/alpha/files/helper.patch", "README.md"):
+            with self.subTest(path=path):
+                templates = ["srcpkgs/alpha/template", "srcpkgs/beta/template"]
+                files = self.files([template for template in templates if template != path])
+                files.append({"filename": path, "status": "removed"})
+                pr = self.pr_for_branch("autobump/alpha", len(files))
+                with self.assertRaisesRegex(ValueError, "Unexpected deleted/renamed files"):
+                    release.check_pr(pr, files, repo="oSoWoSo/oco", plan=self.plan,
+                                     allow_merged=True)
+
+    def test_a_patch_of_an_unchanged_package_cannot_be_removed(self):
+        files = self.files(["srcpkgs/alpha/template", "srcpkgs/beta/template"])
+        files.append({"filename": "srcpkgs/gamma/patches/obsolete.patch", "status": "removed"})
+        with self.assertRaisesRegex(ValueError, "Unexpected modified files"):
+            release.check_pr(self.pr, files, repo="oSoWoSo/oco", plan=self.plan,
+                             allow_merged=True)
+
+    def test_a_patch_rename_cannot_move_a_non_patch_or_cross_package_boundaries(self):
+        for previous in ("srcpkgs/alpha/files/helper.patch", "srcpkgs/beta/patches/old.patch",
+                         ".github/workflows/build.yml", None):
+            with self.subTest(previous=previous):
+                files = self.files(["srcpkgs/alpha/template", "srcpkgs/beta/template"])
+                files.append({"filename": "srcpkgs/alpha/patches/new.patch", "status": "renamed"})
+                if previous is not None:
+                    files[-1]["previous_filename"] = previous
+                with self.assertRaisesRegex(ValueError, "Unexpected deleted/renamed files"):
+                    release.check_pr(self.pr, files, repo="oSoWoSo/oco", plan=self.plan,
+                                     allow_merged=True)
+
     def test_a_new_package_with_a_patch_is_accepted(self):
         plan = dict(self.plan, packages="alpha newpkg", head_ref="autobump/newpkg")
         pr = dict(self.pr, changed_files=3, head_ref="autobump/newpkg")

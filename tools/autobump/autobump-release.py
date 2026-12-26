@@ -157,7 +157,9 @@ def check_pr(pr: dict, files: list, *, repo: str, plan: dict, allow_merged: bool
     require(pr["changed_files"] == len(files), "PR file list incomplete (pagination) or changed")
     paths = {item["filename"] for item in files}
     template_paths = sorted(path for path in paths if re.fullmatch(r"srcpkgs/[^/]+/template", path))
-    require(bool(template_paths), "Autobump PR must modify at least one package template")
+    if not template_paths:
+        raise ValueError("Autobump PR must modify at least one package template\n"
+                         f"Changed files: {sorted(paths)}")
     packages = [path.split("/")[1] for path in template_paths]
     require(len(set(packages)) == len(packages), "Duplicate package template in PR file list")
     packs = pack_association(repo_root) if repo_root is not None else {}
@@ -173,19 +175,29 @@ def check_pr(pr: dict, files: list, *, repo: str, plan: dict, allow_merged: bool
         target_matches = target in packages or (
             target_pack is not None and any(packs.get(package) == target_pack for package in packages)
         )
-    require(target_matches, "Autobump branch target is not among the changed packages")
+    if not target_matches:
+        raise ValueError("Autobump branch target is not among the changed packages\n"
+                         f"Branch: {head_ref!r}; changed packages: {packages}")
 
     def allowed_change(path: str) -> bool:
         return path in {"README.md", "config/autobump-dependencies.tsv", "shlibs_append"} or any(
             path.startswith(f"srcpkgs/{package}/") for package in packages)
 
-    require(all(allowed_change(path) for path in paths),
-            "Unexpected modified files in autobump PR")
-    require(all(item["status"] in {"added", "modified"} for item in files),
-            "Unexpected deleted/renamed files")
-    require(set(plan["packages"].split()) == set(packages),
-            "Build plan does not match the changed packages")
-    require(not plan.get("removed", "").strip(), "Autobump PR unexpectedly removes packages")
+    refused_paths = sorted(path for path in paths if not allowed_change(path))
+    if refused_paths:
+        raise ValueError(f"Unexpected modified files in autobump PR: {refused_paths}")
+    refused_statuses = sorted((item["filename"], item["status"]) for item in files
+                              if item["status"] not in {"added", "modified"})
+    if refused_statuses:
+        raise ValueError(f"Unexpected deleted/renamed files: {refused_statuses}")
+    planned, changed = set(plan["packages"].split()), set(packages)
+    if planned != changed:
+        raise ValueError("Build plan does not match the changed packages\n"
+                         f"Changed but not in the build plan: {sorted(changed - planned)}\n"
+                         f"In the build plan but not changed: {sorted(planned - changed)}")
+    removed = plan.get("removed", "").split()
+    if removed:
+        raise ValueError(f"Autobump PR unexpectedly removes packages: {sorted(removed)}")
     for item in files:
         if item["filename"] == "shlibs_append":
             check_shlibs_patch(item, set(packages), repo_root)
@@ -414,11 +426,7 @@ def api_token():
     return token
 
 
-def prepare(args):
-    event = read_json(args.event)
-    plan_path = args.artifacts / "autobump-release-plan" / "release.json"
-    require(plan_path.is_file(), "Missing release.json in plan artifact")
-    plan = read_json(plan_path)
+def prepare(args, event, plan):
     repo = args.repo
     check_run(event, plan, repo)
     pr_number = int(plan["pr_number"])
@@ -455,8 +463,7 @@ def merge_commit_message(info: dict) -> tuple[str, str]:
     return title, body
 
 
-def merge(args):
-    info = read_json(args.staging / "release-info.json")
+def merge(args, info):
     repo = args.repo
     token = api_token()
     number = int(info["pr_number"])
@@ -493,6 +500,21 @@ def merge(args):
         stream.write(f"merge_sha={sha}\n")
 
 
+def write_refusal_summary(error: Exception, plan) -> None:
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not summary:
+        return
+    packages = plan.get("packages") if isinstance(plan, dict) else None
+    with open(summary, "a", encoding="utf-8", errors="backslashreplace") as stream:
+        stream.write("\n### Autobump release refused\n\n")
+        if isinstance(packages, str) and packages.strip():
+            stream.write("Packages in the release plan:\n\n")
+            stream.write(f"    {', '.join(sorted(set(packages.split())))}\n\n")
+        stream.write("Reason:\n\n")
+        # Render untrusted file names and API messages as literal Markdown text.
+        stream.writelines(f"    {line}\n" for line in str(error).splitlines())
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("operation", choices=["prepare", "merge"])
@@ -507,16 +529,26 @@ def main():
         help="trusted srcpkgs directory; used to read the per-package archs= restriction",
     )
     args = p.parse_args()
-    require(bool(re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", args.repo)), "Invalid repo")
-    if args.operation == "prepare":
-        require(args.artifacts is not None, "--artifacts is required for prepare")
-        prepare(args)
-    else:
-        merge(args)
+    plan = None
+    try:
+        require(bool(re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", args.repo)), "Invalid repo")
+        if args.operation == "prepare":
+            require(args.artifacts is not None, "--artifacts is required for prepare")
+            event = read_json(args.event)
+            plan_path = args.artifacts / "autobump-release-plan" / "release.json"
+            require(plan_path.is_file(), "Missing release.json in plan artifact")
+            plan = read_json(plan_path)
+            prepare(args, event, plan)
+        else:
+            plan = read_json(args.staging / "release-info.json")
+            merge(args, plan)
+    except (KeyError, ValueError, TypeError, OSError) as error:
+        try:
+            write_refusal_summary(error, plan)
+        except OSError as summary_error:
+            print(f"warning: could not write step summary: {summary_error}", file=sys.stderr)
+        sys.exit(f"error: {error}")
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except (KeyError, ValueError, TypeError, OSError, json.JSONDecodeError) as error:
-        sys.exit(f"error: {error}")
+    main()

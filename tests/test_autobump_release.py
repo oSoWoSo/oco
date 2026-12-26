@@ -3,17 +3,21 @@
 
 import hashlib
 import importlib.util
+import io
 import json
+import os
 from pathlib import Path
+import runpy
 import shutil
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SPEC = importlib.util.spec_from_file_location(
-    "autobump_release", ROOT / "tools/autobump/autobump-release.py"
-)
+SCRIPT = str(ROOT / "tools/autobump/autobump-release.py")
+SPEC = importlib.util.spec_from_file_location("autobump_release", SCRIPT)
 release = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(release)
 
@@ -441,6 +445,61 @@ class CheckPrTests(unittest.TestCase):
                 self.pr,
                 self.files(["srcpkgs/alpha/template"]),
                 repo="oSoWoSo/oco", plan=self.plan, allow_merged=True)
+
+
+    def run_refused_release(self, operation, files, reason):
+        plan = dict(self.plan, run_id=123)
+        artifacts = self.tmp / "artifacts"
+        staging = self.tmp / "staging"
+        event = self.tmp / "event.json"
+        summary = self.tmp / "summary.md"
+        plan_path = artifacts / "autobump-release-plan" / "release.json"
+        if operation == "merge":
+            plan_path = staging / "release-info.json"
+        plan_path.parent.mkdir(parents=True, exist_ok=True)
+        plan_path.write_text(json.dumps(plan), encoding="utf-8")
+        event.write_text(json.dumps({
+            "repository": {"full_name": "oSoWoSo/oco"},
+            "workflow_run": {"event": "pull_request", "conclusion": "success",
+                             "head_branch": plan["head_ref"], "id": plan["run_id"],
+                             "head_repository": {"full_name": "oSoWoSo/oco"},
+                             "pull_requests": [{"number": plan["pr_number"],
+                                                "head": {"sha": plan["head_sha"]}}]},
+        }), encoding="utf-8")
+        summary.write_text("Existing summary\n", encoding="utf-8")
+        responses = {
+            "/repos/oSoWoSo/oco/pulls/7": dict(self.pr, changed_files=len(files)),
+            "/repos/oSoWoSo/oco/pulls/7/files?per_page=100": files,
+        }
+
+        def urlopen(request, timeout):
+            return io.BytesIO(json.dumps(responses[request.selector]).encode("utf-8"))
+
+        argv = [SCRIPT, operation, "--repo", "oSoWoSo/oco", "--event", str(event),
+                "--artifacts", str(artifacts), "--staging", str(staging),
+                "--templates", str(self.tmp / "srcpkgs")]
+        with patch.object(sys, "argv", argv), patch("urllib.request.urlopen", side_effect=urlopen), \
+                patch.dict(os.environ, {"GH_TOKEN": "unused", "GITHUB_STEP_SUMMARY": str(summary)}):
+            with self.assertRaisesRegex(SystemExit, reason):
+                runpy.run_path(SCRIPT, run_name="__main__")
+        return summary.read_text(encoding="utf-8")
+
+    def test_prepare_summary_lists_all_refused_paths_and_planned_packages(self):
+        files = self.files(["srcpkgs/alpha/template", "srcpkgs/beta/template", "README.md",
+                            "srcpkgs/gamma/patches/fix.patch", ".gitignore"])
+        summary = self.run_refused_release("prepare", files, "Unexpected modified files")
+        self.assertTrue(summary.startswith("Existing summary\n"))
+        self.assertIn("Unexpected modified files", summary)
+        self.assertIn(".gitignore", summary)
+        self.assertIn("srcpkgs/gamma/patches/fix.patch", summary)
+        self.assertNotIn("README.md", summary)
+        self.assertIn("alpha, beta", summary)
+
+    def test_merge_summary_distinguishes_unplanned_and_missing_packages(self):
+        files = self.files(["srcpkgs/alpha/template", "srcpkgs/gamma/template"])
+        summary = self.run_refused_release("merge", files, "Build plan does not match")
+        self.assertIn("Changed but not in the build plan: ['gamma']", summary)
+        self.assertIn("In the build plan but not changed: ['beta']", summary)
 
 
 if __name__ == "__main__":

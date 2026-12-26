@@ -107,3 +107,4 @@ libskia.so.148 skia-ladybird-148_1
 libsimdutf.so.40 simdutf-9.6.0_1
 libsimdjson.so.40 simdjson-5.5.0_1
 libcurl-ladybird.so.4 curl-ladybird-8.24.0_1
+libmimalloc-secure.so.2 mimalloc-ladybird-2.2.7_2

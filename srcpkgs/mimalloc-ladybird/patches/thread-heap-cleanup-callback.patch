@@ -1,0 +1,44 @@
+Allow the application to invalidate its cached thread-owned heap pointers
+just before mimalloc destroys them, without depending on the order that
+libc and the C++ runtime run unrelated thread teardown callbacks.
+
+--- a/include/mimalloc.h
++++ b/include/mimalloc.h
+@@ -168,6 +168,9 @@
+ mi_decl_export void mi_cdecl mi_process_done(void) mi_attr_noexcept;
+ mi_decl_export void mi_thread_init(void)      mi_attr_noexcept;
+ mi_decl_export void mi_thread_done(void)      mi_attr_noexcept;
++// Set a one-shot callback for this thread, run before its heaps are released.
++// The callback must not allocate or free memory.
++mi_decl_export void mi_thread_set_heap_cleanup(void (*cleanup)(void)) mi_attr_noexcept;
+ 
+ 
+ // -------------------------------------------------------------------------------------
+--- a/src/init.c
++++ b/src/init.c
+@@ -517,6 +517,12 @@
+   _mi_thread_done(NULL);
+ }
+ 
++static mi_decl_thread void (*mi_thread_heap_cleanup)(void) = NULL;
++
++void mi_thread_set_heap_cleanup(void (*cleanup)(void)) mi_attr_noexcept {
++  mi_thread_heap_cleanup = cleanup;
++}
++
+ void _mi_thread_done(mi_heap_t* heap)
+ {
+   // calling with NULL implies using the default heap
+@@ -537,6 +543,12 @@
+   // check thread-id as on Windows shutdown with FLS the main (exit) thread may call this on thread-local heaps...
+   if (heap->thread_id != _mi_thread_id()) return;
+ 
++  if (mi_thread_heap_cleanup != NULL) {
++    void (*cleanup)(void) = mi_thread_heap_cleanup;
++    mi_thread_heap_cleanup = NULL;
++    cleanup();
++  }
++
+   // abandon the thread local heap
+   if (_mi_thread_heap_done(heap)) return;  // returns true if already ran
+ }

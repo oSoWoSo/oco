@@ -1,0 +1,33 @@
+# Template file for 'mimalloc-ladybird'
+pkgname=mimalloc-ladybird
+version=2.2.7
+revision=2
+archs="x86_64* aarch64*"
+build_style=cmake
+configure_args="-DMI_BUILD_OBJECT=OFF -DMI_BUILD_STATIC=OFF -DMI_NO_OPT_ARCH=ON
+ -DMI_OVERRIDE=OFF -DMI_SECURE=ON -DMI_USE_CXX=ON"
+short_desc="Secure mimalloc with Ladybird's fork support"
+maintainer="zenobit <zen@osowoso.org>"
+license="MIT"
+homepage="https://github.com/microsoft/mimalloc"
+distfiles="https://github.com/microsoft/mimalloc/archive/refs/tags/v${version}.tar.gz"
+checksum=8e0ed89907a681276bff2e49e9a048b47ba51254ab60daf6b3c220acac456a95
+
+if [ "$XBPS_TARGET_LIBC" = musl ]; then
+	configure_args+=" -DMI_LIBC_MUSL=ON"
+fi
+
+post_install() {
+	rm "$DESTDIR/usr/lib/pkgconfig/mimalloc.pc"
+	vlicense LICENSE
+}
+
+mimalloc-ladybird-devel_package() {
+	depends="${sourcepkg}-${version}_${revision}"
+	short_desc+=" - development files"
+	pkg_install() {
+		vmove usr/include
+		vmove usr/lib/cmake
+		vmove usr/lib/libmimalloc-secure.so
+	}
+}

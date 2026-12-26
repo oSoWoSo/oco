@@ -264,6 +264,8 @@
 !/srcpkgs/lycan
 !/srcpkgs/menu-themes
 !/srcpkgs/mesa-amber
+!/srcpkgs/mimalloc-ladybird
+!/srcpkgs/mimalloc-ladybird-devel
 !/srcpkgs/MoreWaita
 !/srcpkgs/morgenwm
 !/srcpkgs/msedit

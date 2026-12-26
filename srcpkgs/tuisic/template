@@ -1,9 +1,9 @@
 # Template file for 'tuisic'
 pkgname=tuisic
-version=2.5.2
+version=2.6.0
 revision=1
 build_style=cmake
-configure_args="-DWITH_MPRIS=ON -Wunused-result=ON"
+configure_args="-DWITH_MPRIS=ON"
 hostmakedepends="pkg-config git"
 makedepends="mpv-devel libcurl-devel fmt-devel ftxui-devel rapidjson sdbus-c++-devel"
 depends="yt-dlp fftw"
@@ -12,4 +12,4 @@ maintainer="zenobit <zen@osowoso.org>"
 license="GPL-3.0-or-later"
 homepage="https://github.com/Dark-Kernel/tuisic"
 distfiles="https://github.com/Dark-Kernel/tuisic/archive/refs/tags/v${version}.tar.gz"
-checksum=3274c0a6e403f0659c0f0f914e09261f0c71c9ca693d06b05072bc9477f36c98
+checksum=ded1592fb9ee49d39faa578277413b07c4b5de7222a93b8f1453225a3c2b35cc

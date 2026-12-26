@@ -1,0 +1,43 @@
+# Template file for 'pnpm12'
+pkgname=pnpm12
+version=12.30.1
+revision=1
+archs="x86_64* aarch64*"
+depends="nodejs"
+short_desc="Fast, disk space efficient package manager - version 12"
+maintainer="zenobit <zen@osowoso.org>"
+license="MIT"
+homepage="https://pnpm.io/"
+nostrip_files="/usr/libexec/pnpm12/pnpm"
+
+case "$XBPS_TARGET_MACHINE" in
+	x86_64)
+		_platform=linux-x64
+		checksum=a380c12cb70d0f40b1e632ca1d19d9c1be6b95bfa885df284e11b3e04c9eeeef
+		;;
+	aarch64)
+		_platform=linux-arm64
+		checksum=97778eb737c7425ee4a3637d9e83ab9b1631cfd471efd68debd3fef686fac200
+		;;
+	x86_64-musl)
+		_platform=linux-x64-musl
+		checksum=a417f83922c9b19938c1efffb3d94e8a19b5baf3d8b22a298c4ef796dc7bf7c7
+		;;
+	aarch64-musl)
+		_platform=linux-arm64-musl
+		checksum=d55690d9ca592f9fe6d94057e76ba71aaa45c0bf2e346623482ec00d639fbbed
+		;;
+esac
+distfiles="https://registry.npmjs.org/@pnpm/exe.${_platform}/-/exe.${_platform}-${version}.tgz"
+
+do_check() {
+	[ "$(./pnpm --version)" = "$version" ]
+}
+
+do_install() {
+	vinstall pnpm 755 usr/libexec/pnpm12
+	vmkdir usr/bin
+	ln -s ../libexec/pnpm12/pnpm "$DESTDIR/usr/bin/pnpm12"
+	vlicense LICENSE
+	vdoc THIRD-PARTY-NOTICES.md
+}

@@ -1,6 +1,6 @@
 # Template file for 'simdjson'
 pkgname=simdjson
-version=5.4.1
+version=5.5.0
 revision=1
 build_style=cmake
 _data_commit=351949906abde446f0314bf79606fb5d884f5be7
@@ -9,9 +9,9 @@ short_desc="High-performance JSON parser for C++"
 maintainer="zenobit <zen@osowoso.org>"
 license="Apache-2.0"
 homepage="https://github.com/simdjson/simdjson"
-distfiles="${homepage}/archive/refs/tags/v${version}.tar.gz
+distfiles="https://github.com/simdjson/simdjson/archive/refs/tags/v${version}.tar.gz
  https://github.com/simdjson/simdjson-data/archive/${_data_commit}.tar.gz>simdjson-data-${_data_commit}.tar.gz"
-checksum="69441a278d01f834d3af21b6298ed7943afebfd04053b3830d584b2c4149f646
+checksum="303efabe8349b54ff0cb01e2b90d95a5df818680aaa203961d71b0d99a4673ea
  257371accdfca69814ec88841031bd8183409abf5048fff797df516092b6ded9"
 # Downloads are disabled, so upstream looks for a local copy of the test corpus
 # in dependencies/.cache/simdjson-data; without it ten acceptance tests,

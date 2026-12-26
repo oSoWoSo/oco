@@ -1,0 +1,48 @@
+Resolve the Browser UI extension fixtures from the configured source directory.
+ccache maps the absolute compiler input path to a path relative to the build
+directory, so __FILE__ no longer points at the source tree when the test runs
+with Tests/UI/Qt as its working directory. Use the same LADYBIRD_SOURCE_DIR
+compile definition for packed.xpi and both unpacked extensions.
+
+--- a/Tests/UI/Qt/TestBrowserUI.cpp
++++ b/Tests/UI/Qt/TestBrowserUI.cpp
+@@ -68,16 +68,16 @@
+ 
+ ErrorOr<int> ladybird_main(Main::Arguments arguments)
+ {
+-    auto extension_path = ak_string_from_qstring(QFileInfo(__FILE__).dir().absoluteFilePath("Extensions/slow-popup"));
+-    auto commands_path = ak_string_from_qstring(QFileInfo(__FILE__).dir().absoluteFilePath("Extensions/shortcuts"));
++    constexpr auto extension_path = LADYBIRD_SOURCE_DIR "/Tests/UI/Qt/Extensions/slow-popup"sv;
++    constexpr auto commands_path = LADYBIRD_SOURCE_DIR "/Tests/UI/Qt/Extensions/shortcuts"sv;
+     // The first "--" is the value of an option. Only the second separates the URLs from the options.
+     Array argument_strings {
+         arguments.strings[0],
+         "--test-mode"sv,
+         "--load-extension"sv,
+-        extension_path.bytes_as_string_view(),
++        extension_path,
+         "--load-extension"sv,
+-        commands_path.bytes_as_string_view(),
++        commands_path,
+         "--screenshot-path"sv,
+         "--"sv,
+         "--"sv,
+@@ -622,7 +622,7 @@
+     constexpr auto allow_unsigned = WebView::ConfigVariableID::AllowUnsignedExtensions;
+     EXPECT(!settings.config_variable_as_bool(allow_unsigned));
+ 
+-    auto path = QFileInfo(__FILE__).dir().absoluteFilePath("../../LibWeb/Extensions/packed.xpi");
++    auto path = QStringLiteral(LADYBIRD_SOURCE_DIR "/Tests/LibWeb/Extensions/packed.xpi");
+     VERIFY(QFileInfo::exists(path));
+     auto ask_to_install = [&] {
+         HubConnection::the().async_install_extension_from_file(ak_byte_string_from_qstring(path));
+--- a/Tests/UI/Qt/CMakeLists.txt
++++ b/Tests/UI/Qt/CMakeLists.txt
+@@ -123,6 +123,7 @@
+                 target_compile_definitions(${target} PRIVATE LADYBIRD_BINARY_PATH="$<TARGET_FILE_DIR:ladybird>")
+             endif()
+         endforeach()
++        target_compile_definitions(TestBrowserUI PRIVATE LADYBIRD_SOURCE_DIR="${LADYBIRD_SOURCE_DIR}")
+ 
+         add_test(NAME TestBrowserWithoutLocationSource COMMAND TestBrowserPermissions initial_geolocation_permission)
+         set_tests_properties(TestBrowserWithoutLocationSource PROPERTIES ENVIRONMENT "LADYBIRD_TEST_NO_LOCATION_SOURCE=1")

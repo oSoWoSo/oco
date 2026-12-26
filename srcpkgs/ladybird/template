@@ -1,6 +1,6 @@
 # Template file for 'ladybird'
 pkgname=ladybird
-version=2026.50.1
+version=2026.52.0
 revision=1
 archs="x86_64* aarch64*"
 build_style=cmake
@@ -9,33 +9,42 @@ configure_args="-DENABLE_INSTALL_HEADERS=OFF
  -DENABLE_NETWORK_DOWNLOADS=OFF -DLADYBIRD_ENABLE_UPDATE_CHECK=OFF
  -DLADYBIRD_VERSION=${version}
  -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DLAGOM_USE_LINKER=lld
- -DCMAKE_INSTALL_LIBDIR=lib/ladybird -DCMAKE_INSTALL_LIBEXECDIR=lib/ladybird"
+ -DCMAKE_INSTALL_LIBDIR=lib/ladybird -DCURL_DIR=/usr/lib/cmake/curl-ladybird
+ -Dmimalloc_DIR=/usr/lib/cmake/mimalloc-2.2"
 # Math headers pinned by upstream's llvm-libc vcpkg overlay.
 _llvm_libc_commit=e54169423e7ee5d8b41c2f1b6f7a59000c901ee0
 _hsts_commit=aa04f175415addb04bb78936b0d8b973fbd8ea61
+# Match Meta/CMake/noto_emoji.cmake; the browser bundles this font.
+_noto_emoji_commit=8998f5dd683424a73e2314a8c1f1e359c19e8742
+_noto_emoji_cache="caches/NotoEmoji/${_noto_emoji_commit}"
 hostmakedepends="cargo clang22 git glslang lld22 pkg-config python3"
 makedepends="cpptrace-devel dbus-devel glib-devel linux-headers pulseaudio-devel qt6-base-devel
- qt6-position-devel xcb-util-wm-devel libedit-devel mimalloc-devel fast_float ffmpeg6-devel
+ qt6-position-devel xcb-util-wm-devel libedit-devel mimalloc-ladybird-devel fast_float ffmpeg6-devel
  simdutf-devel zmij harfbuzz-devel libjpeg-turbo-devel libavif-devel libva-devel
  libwebp-devel wuffs ffmpeg-ladybird-devel libdrm-devel VulkanMemoryAllocator Vulkan-Headers
- vulkan-loader-devel fontconfig-devel libcurl-devel icu-devel openssl-devel SDL3-devel
+ vulkan-loader-devel fontconfig-devel curl-ladybird-devel icu-devel openssl-devel SDL3-devel
  simdjson-devel sqlite-devel zlib-devel libpsl-devel angle-ladybird skia-ladybird-devel
  libyuv-devel pipewire-devel"
-depends="ca-certificates skia-ladybird ffmpeg-ladybird libavcodec6 libcurl qt6-wayland-client
+depends="ca-certificates skia-ladybird ffmpeg-ladybird libavcodec6 qt6-wayland-client
  virtual?font:monospace virtual?font:sans-serif virtual?font:serif"
-checkdepends="dejavu-fonts-ttf libavcodec6 procps-ng python3-cryptography python3-yaml
+checkdepends="dejavu-fonts-ttf libavcodec6 liberation-fonts-ttf procps-ng python3-cryptography python3-yaml
  python3-requests python3-six"
 short_desc="Truly independent web browser"
 maintainer="zenobit <zen@osowoso.org>"
-license="BSD-2-Clause AND Apache-2.0 WITH LLVM-exception"
+license="BSD-2-Clause AND Apache-2.0 WITH LLVM-exception AND OFL-1.1"
 homepage="https://github.com/LadybirdBrowser/ladybird"
 distfiles="https://github.com/LadybirdBrowser/ladybird/archive/refs/tags/${version}.tar.gz
  https://github.com/llvm/llvm-project/archive/${_llvm_libc_commit}.tar.gz>llvm-project-${_llvm_libc_commit}.tar.gz
- https://chromium.googlesource.com/chromium/src/+/${_hsts_commit}/net/http/transport_security_state_static.json?format=TEXT>transport_security_state_static.json.base64"
-checksum="d38b6678374511554aedc81159392e792663fdc23662018f2bf03e29223d7dfb
+ https://chromium.googlesource.com/chromium/src/+/${_hsts_commit}/net/http/transport_security_state_static.json?format=TEXT>transport_security_state_static.json.base64
+ https://raw.githubusercontent.com/googlefonts/noto-emoji/${_noto_emoji_commit}/fonts/Noto-COLRv1.ttf
+ https://raw.githubusercontent.com/googlefonts/noto-emoji/${_noto_emoji_commit}/fonts/LICENSE>noto-emoji-LICENSE"
+checksum="acc29fe79d86ec21d0ad8276922c2c4b9f31f68ed26ac54404d488653ac87be8
  db3ee51752d716118e3ff1109c7920a32dfc29bd414112e8d18ff6280e608c1c
- ef67fe36911e699e63594b83ee70bd621203e872dd8b3cceb60b4857bfa51265"
-skip_extraction="llvm-project-${_llvm_libc_commit}.tar.gz transport_security_state_static.json.base64"
+ ef67fe36911e699e63594b83ee70bd621203e872dd8b3cceb60b4857bfa51265
+ 0ae57fe58645638523ba35f388d93739d292539a9acb84df5700c81b1e1a28d2
+ 6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"
+skip_extraction="llvm-project-${_llvm_libc_commit}.tar.gz transport_security_state_static.json.base64
+ Noto-COLRv1.ttf noto-emoji-LICENSE"
 # cpptrace resolves crash-report stack traces from DWARF line tables. Upstream adds -g1
 # to its own Release builds for exactly this reason (Meta/CMake/compile_options.cmake);
 # with CMAKE_BUILD_TYPE=None there is otherwise nothing for it to resolve, and
@@ -53,15 +62,20 @@ fi
 
 post_extract() {
 	local _distdir="${XBPS_SRCDISTDIR}/${pkgname}-${version}"
-	mkdir -p llvm-libc caches/HSTSPreload
+	mkdir -p llvm-libc caches/HSTSPreload "$_noto_emoji_cache"
 	bsdtar -xf "$_distdir/llvm-project-${_llvm_libc_commit}.tar.gz" \
 		-C llvm-libc --strip-components=2 "llvm-project-${_llvm_libc_commit}/libc"
 	# GitHub records the release commit in the checksummed archive's PAX header.
 	gzip -dc "$_distdir/${version}.tar.gz" | grep -ao 'comment=[0-9a-f]*' | head -n1 | cut -d= -f2 > REVISION
 	base64 -d "$_distdir/transport_security_state_static.json.base64" > caches/HSTSPreload/transport_security_state_static.json
+	install -m644 "$_distdir/Noto-COLRv1.ttf" "$_noto_emoji_cache/Noto-COLRv1.ttf"
+	install -m644 "$_distdir/noto-emoji-LICENSE" "$_noto_emoji_cache/LICENSE"
 }
 
 pre_configure() {
+	# Prime the cache with the same dependency graph used by offline license generation.
+	cargo metadata --format-version 1 --locked --all-features \
+		--filter-platform "$RUST_TARGET" >/dev/null
 	configure_args+=" -DLLVM_LIBC_INCLUDE_DIR=${wrksrc} -DLADYBIRD_CACHE_DIR=${wrksrc}/caches"
 }
 
@@ -87,4 +101,5 @@ do_install() {
 post_install() {
 	vlicense LICENSE
 	vlicense llvm-libc/LICENSE.TXT LICENSE.llvm-libc
+	vlicense "$_noto_emoji_cache/LICENSE" LICENSE.noto-emoji
 }

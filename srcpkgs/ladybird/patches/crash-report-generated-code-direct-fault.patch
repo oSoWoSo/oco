@@ -1,0 +1,19 @@
+Fail signal tests directly in fail_below_generated_code.
+
+glibc's raise() is built without a frame pointer, so the crash handler's frame-pointer walk
+attributes its frame to the caller and omits fail_below_generated_code from the report. Trap in
+the test function itself so the report names the frame the test searches for.
+
+--- a/Tests/LibWebView/TestCrashReportGeneratedCode.cpp
++++ b/Tests/LibWebView/TestCrashReportGeneratedCode.cpp
+@@ -33,7 +33,9 @@
+ {
+     if (failure == Failure::Assertion)
+         VERIFY_NOT_REACHED();
+-    raise(SIGSEGV);
++    // Fault in this frame: glibc's raise() has no frame pointer here, so the crash handler's
++    // frame-pointer walk would attribute this frame to the caller and omit this function.
++    __builtin_trap();
+     _exit(0);
+ }
+ 

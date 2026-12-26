@@ -122,6 +122,8 @@
 !/srcpkgs/CRC-voiders
 !/srcpkgs/CRC-xlibre
 !/srcpkgs/crush
+!/srcpkgs/curl-ladybird
+!/srcpkgs/curl-ladybird-devel
 !/srcpkgs/cwal
 !/srcpkgs/dankcalendar
 !/srcpkgs/DankMaterialShell
@@ -262,6 +264,8 @@
 !/srcpkgs/lycan
 !/srcpkgs/menu-themes
 !/srcpkgs/mesa-amber
+!/srcpkgs/mimalloc-ladybird
+!/srcpkgs/mimalloc-ladybird-devel
 !/srcpkgs/MoreWaita
 !/srcpkgs/morgenwm
 !/srcpkgs/msedit

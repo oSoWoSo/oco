@@ -1,7 +1,7 @@
 # Template file for 'ffmpeg-ladybird'
 pkgname=ffmpeg-ladybird
 version=9.0.2
-revision=1
+revision=2
 metapackage=yes
 hostmakedepends="pkg-config"
 makedepends="libdav1d-devel libdrm-devel libva-devel libvpx-devel opus-devel

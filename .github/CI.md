@@ -52,7 +52,9 @@ steps. The temporary worktree is cleaned up on both success and failure.
 PR builds use the exact PR head SHA and never invoke the publication writer.
 Same-repository OCO autobump PRs also produce binaries, checksums and provenance
 for `autobump-release.yml`. These PRs must contain packages and must not remove
-packages. Only eligible PRs produce a release plan.
+packages. The release validator permits root `.gitignore` changes only when they
+add literal `!/srcpkgs/<package>` entries for templates changed by the PR. Only
+eligible PRs produce a release plan.
 
 `autobump-release.yml` validates the successful PR build and its artifacts,
 merges the tested revision and requests publication of the verified binaries.

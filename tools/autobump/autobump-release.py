@@ -107,10 +107,11 @@ def branch_target_package(head_ref: str, known_packages: set[str]) -> str | None
     return None
 
 
-def check_shlibs_patch(item: dict, packages: set[str], repo_root: Path | None) -> None:
+def modified_patch_lines(item: dict) -> list[str]:
+    filename = item["filename"]
     patch = item.get("patch")
     if item["status"] != "modified" or not isinstance(patch, str) or not patch.startswith("@@ "):
-        raise ValueError("Missing or unsupported shlibs_append patch")
+        raise ValueError(f"Missing or unsupported {filename} patch")
 
     # GitHub can omit or truncate patches. Check both change counts before
     # trusting the file-level exception, and inspect deletions as well as additions.
@@ -118,8 +119,20 @@ def check_shlibs_patch(item: dict, packages: set[str], repo_root: Path | None) -
     additions = sum(line.startswith("+") for line in changed)
     require(bool(changed) and additions == item.get("additions") and
             len(changed) - additions == item.get("deletions"),
-            "Incomplete shlibs_append patch")
-    for line in changed:
+            f"Incomplete {filename} patch")
+    return changed
+
+
+def check_gitignore_patch(item: dict, packages: set[str]) -> None:
+    allowed = {f"+!/srcpkgs/{package}" for package in packages if PACKAGE_NAME.fullmatch(package)}
+    refused = [line for line in modified_patch_lines(item) if line not in allowed]
+    if refused:
+        raise ValueError(".gitignore may only add literal entries for changed packages\n"
+                         f"Refused .gitignore changes: {refused}")
+
+
+def check_shlibs_patch(item: dict, packages: set[str], repo_root: Path | None) -> None:
+    for line in modified_patch_lines(item):
         row = re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._+~-]*[ \t]+"
                            r"([A-Za-z0-9][A-Za-z0-9._+-]*)-[0-9][A-Za-z0-9._+~]*_[0-9]+[ \t]*",
                            line[1:])
@@ -179,8 +192,10 @@ def check_pr(pr: dict, files: list, *, repo: str, plan: dict, allow_merged: bool
         raise ValueError("Autobump branch target is not among the changed packages\n"
                          f"Branch: {head_ref!r}; changed packages: {packages}")
 
+    metadata = {".gitignore", "README.md", "config/autobump-dependencies.tsv", "shlibs_append"}
+
     def allowed_change(path: str) -> bool:
-        return path in {"README.md", "config/autobump-dependencies.tsv", "shlibs_append"} or any(
+        return path in metadata or any(
             path.startswith(f"srcpkgs/{package}/") for package in packages)
 
     refused_paths = sorted(path for path in paths if not allowed_change(path))
@@ -199,8 +214,10 @@ def check_pr(pr: dict, files: list, *, repo: str, plan: dict, allow_merged: bool
     if removed:
         raise ValueError(f"Autobump PR unexpectedly removes packages: {sorted(removed)}")
     for item in files:
-        if item["filename"] == "shlibs_append":
-            check_shlibs_patch(item, set(packages), repo_root)
+        if item["filename"] == ".gitignore":
+            check_gitignore_patch(item, changed)
+        elif item["filename"] == "shlibs_append":
+            check_shlibs_patch(item, changed, repo_root)
     return packages
 
 

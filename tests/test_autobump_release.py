@@ -375,6 +375,43 @@ class CheckPrTests(unittest.TestCase):
                             "src/other.txt"]),
                 repo="oSoWoSo/oco", plan=self.plan, allow_merged=True)
 
+    def check_gitignore(self, metadata: dict):
+        files = self.files(["srcpkgs/alpha/template", "srcpkgs/beta/template", ".gitignore"])
+        files[1]["status"] = "added"
+        files[2].update(metadata)
+        return release.check_pr(self.pr, files, repo="oSoWoSo/oco", plan=self.plan,
+                                allow_merged=True)
+
+    def test_gitignore_can_register_a_changed_package(self):
+        self.assertEqual(self.check_gitignore({
+            "additions": 1, "deletions": 0,
+            "patch": "@@ -1 +1,2 @@\n !/srcpkgs/alpha\n+!/srcpkgs/beta",
+        }), ["alpha", "beta"])
+
+    def test_gitignore_refuses_other_patterns_and_registrations(self):
+        for rule in ("!/srcpkgs/gamma", "!/srcpkgs/beta*", "/config"):
+            with self.subTest(rule=rule):
+                with self.assertRaises(ValueError) as refusal:
+                    self.check_gitignore({
+                        "additions": 2, "deletions": 0,
+                        "patch": f"@@ -1 +1,3 @@\n !/srcpkgs/alpha\n+!/srcpkgs/beta\n+{rule}",
+                    })
+                self.assertIn(f"+{rule}", str(refusal.exception))
+
+    def test_gitignore_refuses_removing_a_registration(self):
+        with self.assertRaisesRegex(ValueError, "-!/srcpkgs/alpha"):
+            self.check_gitignore({
+                "additions": 1, "deletions": 1,
+                "patch": "@@ -1 +1 @@\n-!/srcpkgs/alpha\n+!/srcpkgs/beta",
+            })
+
+    def test_gitignore_refuses_missing_or_incomplete_patches(self):
+        for patch_text, reason in ((None, "Missing or unsupported"),
+                                   ("@@ -0,0 +1 @@\n+!/srcpkgs/beta", "Incomplete")):
+            with self.subTest(patch=patch_text):
+                with self.assertRaisesRegex(ValueError, reason + r" \.gitignore patch"):
+                    self.check_gitignore({"additions": 2, "deletions": 0, "patch": patch_text})
+
     def check_shlibs(self, metadata: dict, repo_root: Path | None = None):
         files = self.files(["srcpkgs/alpha/template", "shlibs_append"])
         files[1].update(metadata)
@@ -486,11 +523,11 @@ class CheckPrTests(unittest.TestCase):
 
     def test_prepare_summary_lists_all_refused_paths_and_planned_packages(self):
         files = self.files(["srcpkgs/alpha/template", "srcpkgs/beta/template", "README.md",
-                            "srcpkgs/gamma/patches/fix.patch", ".gitignore"])
+                            "srcpkgs/gamma/patches/fix.patch", ".github/workflows/bump.yml"])
         summary = self.run_refused_release("prepare", files, "Unexpected modified files")
         self.assertTrue(summary.startswith("Existing summary\n"))
         self.assertIn("Unexpected modified files", summary)
-        self.assertIn(".gitignore", summary)
+        self.assertIn(".github/workflows/bump.yml", summary)
         self.assertIn("srcpkgs/gamma/patches/fix.patch", summary)
         self.assertNotIn("README.md", summary)
         self.assertIn("alpha, beta", summary)

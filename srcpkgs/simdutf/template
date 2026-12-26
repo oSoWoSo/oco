@@ -1,6 +1,6 @@
 # Template file for 'simdutf'
 pkgname=simdutf
-version=9.5.1
+version=9.6.0
 revision=1
 build_style=cmake
 configure_args="-DBUILD_SHARED_LIBS=ON -DSIMDUTF_TOOLS=OFF"
@@ -10,7 +10,7 @@ maintainer="zenobit <zen@osowoso.org>"
 license="Apache-2.0 OR MIT"
 homepage="https://github.com/simdutf/simdutf"
 distfiles="https://github.com/simdutf/simdutf/archive/refs/tags/v${version}.tar.gz"
-checksum=c04207d091ad016f2b770f54b27987b9180e4dc303e758b990e7573d28eefa0d
+checksum=ed3d1a58a617bd377ee146bc55aed914cd87c6cecfffa2304ba34717199ca276
 
 if [ "$XBPS_CHECK_PKGS" ] && [ -z "$CROSS_BUILD" ]; then
 	configure_args+=" -DSIMDUTF_FAST_TESTS=ON"

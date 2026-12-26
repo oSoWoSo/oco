@@ -141,9 +141,8 @@ class BuildDetectTests(unittest.TestCase):
         required = json.loads(outputs["matrix"])["config"]
         compatibility = json.loads(outputs.get("compatibility_matrix", '{"config":[]}'))["config"]
         self.assertCountEqual([row["arch"] for row in required],
-                              ["x86_64", "x86_64-musl", "aarch64", "aarch64-musl"])
+                              ["x86_64", "x86_64-musl", "aarch64", "aarch64-musl", "i686"])
         self.assertCountEqual([(row["arch"], row["host"], row["test"]) for row in compatibility], [
-            ("i686", "x86_64", 0),
             ("armv6l", "x86_64", 0),
             ("armv6l-musl", "x86_64", 0),
             ("armv7l", "x86_64", 0),

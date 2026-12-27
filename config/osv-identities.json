@@ -1033,9 +1033,9 @@
     "surge-xt": {
       "type": "git",
       "repo": "https://github.com/surge-synthesizer/surge.git",
-      "version_tag": "release_xt_{version}",
+      "version_tag": "v{version}",
       "source_template": "srcpkgs/surge-xt/template",
-      "source_url": "https://github.com/surge-synthesizer/surge/archive/refs/tags/release_xt_${version}.tar.gz"
+      "source_url": "https://github.com/surge-synthesizer/surge/releases/download/v${version}/surge-source-${_commit}.tar.gz"
     },
     "syswatch": {
       "type": "git",

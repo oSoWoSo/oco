@@ -1,0 +1,80 @@
+# Template file for 'oo7'
+pkgname=oo7
+version=0.7.3
+revision=1
+build_style=cargo
+make_check_args="-p oo7 -p oo7-daemon -p kwallet-parser"
+hostmakedepends="gettext maturin python3-installer python3-packaging-bootstrap"
+makedepends="pam-devel python3-devel"
+short_desc="Rust implementation of the FreeDesktop Secret Service API"
+maintainer="Coolllyn <leanhduc673@gmail.com>"
+license="MIT"
+homepage="https://github.com/linux-credentials/oo7"
+changelog="https://github.com/linux-credentials/oo7/releases"
+distfiles="https://github.com/linux-credentials/oo7/archive/refs/tags/${version}.tar.gz"
+checksum=d9b17f6e6d9b546d63c8df8d2179be9e69bcc87f0aba055556c9269944883403
+
+pre_build() {
+	if [ "$CROSS_BUILD" ]; then
+		export PYO3_CROSS_LIB_DIR="${XBPS_CROSS_BASE}/usr/lib/python${py3_ver}"
+		export PYO3_CROSS_PYTHON_VERSION="${py3_ver}"
+	fi
+}
+
+post_build() {
+	(cd python && maturin build --release --out dist --compatibility linux)
+}
+
+do_install() {
+	local t="target/${RUST_TARGET}/release"
+
+	for f in oo7-cli cargo-credential-oo7 git-credential-oo7; do
+		vbin ${t}/${f}
+	done
+	for f in oo7-daemon oo7-daemon-login oo7-portal; do
+		vinstall ${t}/${f} 755 usr/libexec
+	done
+	vinstall ${t}/libpam_oo7.so 755 usr/lib/security pam_oo7.so
+}
+
+post_install() {
+	vlicense LICENSE
+
+	for lang in $(cat server/po/LINGUAS); do
+		msgfmt -o ${lang}.mo server/po/${lang}.po
+		vinstall ${lang}.mo 644 usr/share/locale/${lang}/LC_MESSAGES oo7-daemon.mo
+	done
+
+	vinstall portal/data/oo7-portal.desktop.in 644 \
+		usr/share/applications oo7-portal.desktop
+	vsed -i \
+		-e "s|@libexecdir@|/usr/libexec|" \
+		-e "s|@bin_name@|oo7-portal|" \
+		${DESTDIR}/usr/share/applications/oo7-portal.desktop
+
+	vinstall portal/data/oo7-portal.portal.in 644 \
+		usr/share/xdg-desktop-portal/portals oo7-portal.portal
+	vsed -i \
+		-e "s|@dbus_name@|org.freedesktop.impl.portal.desktop.oo7|" \
+		${DESTDIR}/usr/share/xdg-desktop-portal/portals/oo7-portal.portal
+
+	vinstall portal/data/org.freedesktop.impl.portal.desktop.oo7.service.in 644 \
+		usr/share/dbus-1/services org.freedesktop.impl.portal.desktop.oo7.service
+	vsed -i \
+		-e "s|@dbus_name@|org.freedesktop.impl.portal.desktop.oo7|" \
+		-e "s|Exec=/bin/false|Exec=/usr/libexec/oo7-portal|" \
+		${DESTDIR}/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.oo7.service
+
+	vinstall ${FILESDIR}/org.freedesktop.secrets.service 644 \
+		usr/share/dbus-1/services
+
+	python3 -m installer --destdir ${DESTDIR} --no-compile-bytecode python/dist/*.whl
+}
+
+python3-oo7_package() {
+	depends="python3 python3-packaging"
+	short_desc+=" - Python bindings"
+	pkg_install() {
+		vmove "usr/lib/python3*"
+	}
+}

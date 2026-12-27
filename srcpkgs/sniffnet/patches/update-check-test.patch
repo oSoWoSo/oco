@@ -1,0 +1,137 @@
+Test the update checker against a local HTTP server so GitHub rate
+limits do not decide whether the package builds. Keep the real HTTP
+client and JSON/version handling under test.
+
+diff --git a/src/utils/check_updates.rs b/src/utils/check_updates.rs
+index f0dde49..ba849ed 100644
+--- a/src/utils/check_updates.rs
++++ b/src/utils/check_updates.rs
+@@ -13,13 +13,6 @@ struct AppVersion {
+ 
+ /// Checks whether a newer release of Sniffnet is available on GitHub
+ pub async fn is_newer_release_available() -> UpdateStatus {
+-    is_newer_release_available_inner(6, 30).await
+-}
+-
+-async fn is_newer_release_available_inner(
+-    max_retries: u8,
+-    seconds_between_retries: u8,
+-) -> UpdateStatus {
+     let Ok(client) = reqwest::Client::builder()
+         .user_agent(format!("{SNIFFNET_LOWERCASE}-{APP_VERSION}"))
+         .build()
+@@ -27,8 +20,23 @@ async fn is_newer_release_available_inner(
+     else {
+         return UpdateStatus::Unknown;
+     };
++    is_newer_release_available_inner(
++        &client,
++        "https://api.github.com/repos/GyulyVGC/sniffnet/releases/latest",
++        6,
++        30,
++    )
++    .await
++}
++
++async fn is_newer_release_available_inner(
++    client: &reqwest::Client,
++    url: &str,
++    max_retries: u8,
++    seconds_between_retries: u8,
++) -> UpdateStatus {
+     let response = client
+-        .get("https://api.github.com/repos/GyulyVGC/sniffnet/releases/latest")
++        .get(url)
+         .header("Accept", "application/vnd.github+json")
+         .header("X-GitHub-Api-Version", "2022-11-28")
+         .send()
+@@ -36,19 +44,6 @@ async fn is_newer_release_available_inner(
+ 
+     if let Ok(result) = response {
+         let result_json = result.json::<AppVersion>().await;
+-
+-        #[cfg(test)]
+-        if result_json.is_err() {
+-            let response2 = client
+-                .get("https://api.github.com/repos/GyulyVGC/sniffnet/releases/latest")
+-                .header("Accept", "application/vnd.github+json")
+-                .header("X-GitHub-Api-Version", "2022-11-28")
+-                .send()
+-                .await;
+-            println!("\nResponse text: {:?}", response2.unwrap());
+-            println!("JSON result: {result_json:?}\n");
+-        }
+-
+         let mut latest_version = result_json
+             .unwrap_or_else(|_| AppVersion {
+                 name: String::from(":-("),
+@@ -74,6 +69,8 @@ async fn is_newer_release_available_inner(
+         // sleep seconds_between_retries and retries the request
+         tokio::time::sleep(Duration::from_secs(u64::from(seconds_between_retries))).await;
+         Box::pin(is_newer_release_available_inner(
++            client,
++            url,
+             retries_left,
+             seconds_between_retries,
+         ))
+@@ -86,14 +83,53 @@ async fn is_newer_release_available_inner(
+ #[cfg(all(test, not(target_os = "macos")))]
+ mod tests {
+     use super::*;
+-    use std::assert_matches;
++    use rstest::rstest;
++    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
++    use tokio::net::TcpListener;
+ 
++    #[rstest]
++    #[case::up_to_date("200 OK", format!(r#"{{"name":"v{APP_VERSION}"}}"#), UpdateStatus::UpToDate)]
++    #[case::update_available(
++        "200 OK",
++        r#"{"name":" v999.0.0 "}"#.into(),
++        UpdateStatus::UpdateAvailable("999.0.0".into()),
++    )]
++    #[case::rate_limited(
++        "403 Forbidden",
++        r#"{"message":"API rate limit exceeded"}"#.into(),
++        UpdateStatus::Unknown,
++    )]
+     #[tokio::test]
+-    async fn test_fetch_latest_release_from_github() {
+-        let result = is_newer_release_available_inner(6, 2).await;
+-        assert_matches!(
+-            result,
+-            UpdateStatus::UpToDate | UpdateStatus::UpdateAvailable(_)
+-        );
++    async fn test_fetch_latest_release(
++        #[case] status: &str,
++        #[case] body: String,
++        #[case] expected: UpdateStatus,
++    ) {
++        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
++        let path = "/repos/GyulyVGC/sniffnet/releases/latest";
++        let url = format!("http://{}{path}", listener.local_addr().unwrap());
++        let client = reqwest::Client::builder().no_proxy().build().unwrap();
++
++        let serve = async {
++            let (mut stream, _) = listener.accept().await.unwrap();
++            let mut request = BufReader::new(&mut stream).lines();
++            assert_eq!(
++                request.next_line().await.unwrap().unwrap(),
++                format!("GET {path} HTTP/1.1"),
++            );
++            while !request.next_line().await.unwrap().unwrap().is_empty() {}
++            let response = format!(
++                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
++                body.len(),
++            );
++            stream.write_all(response.as_bytes()).await.unwrap();
++        };
++
++        let (_, actual) = tokio::time::timeout(Duration::from_secs(10), async {
++            tokio::join!(serve, is_newer_release_available_inner(&client, &url, 1, 0))
++        })
++        .await
++        .expect("local release check timed out");
++        assert_eq!(actual, expected);
+     }
+ }

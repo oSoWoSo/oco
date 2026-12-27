@@ -358,6 +358,7 @@
 !/srcpkgs/simplex-chat-desktop
 !/srcpkgs/skia-ladybird
 !/srcpkgs/skia-ladybird-devel
+!/srcpkgs/sniffnet
 !/srcpkgs/surfer-cli
 !/srcpkgs/surfer-server
 !/srcpkgs/surge-xt

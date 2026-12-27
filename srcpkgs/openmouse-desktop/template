@@ -1,0 +1,33 @@
+# Template file for 'openmouse-desktop'
+pkgname=openmouse-desktop
+version=1.10.1
+revision=1
+build_style=cargo
+build_wrksrc=gpui
+hostmakedepends="nodejs pkg-config"
+makedepends="fontconfig-devel eudev-libudev-devel libxkbcommon-devel
+ pulseaudio-devel"
+checkdepends="curl"
+short_desc="OpenMouse desktop app (GPUI)"
+maintainer="zenobit <zen@osowoso.org>"
+license="AGPL-3.0-only"
+homepage="https://github.com/OpenMouse-Project/Desktop"
+distfiles="https://github.com/OpenMouse-Project/Desktop/archive/refs/tags/v${version}.tar.gz"
+checksum=8ad1d9f0d0fe04699970bc32652b747aa88cef93d1de64d9dcd6c54a2f218209
+
+pre_build() {
+	cd "$wrksrc"
+	npm ci
+}
+
+pre_check() {
+	export OPENMOUSE_MOCK=slx
+}
+
+do_check() {
+	cargo test --locked
+}
+
+post_install() {
+	vlicense "$wrksrc/LICENSE"
+}

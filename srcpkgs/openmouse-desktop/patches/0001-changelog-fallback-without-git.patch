@@ -1,0 +1,19 @@
+--- a/gpui/js/build.mjs
++++ b/gpui/js/build.mjs
+@@ -147,7 +147,15 @@
+     const out = git("tag", "--list", "v*.*.*", "--sort=-v:refname");
+     tags = out ? out.split(/\r?\n/).filter(Boolean) : [];
+   } catch {
+-    return null;
++    // Source tarballs have no git history; still emit the current version so
++    // the in-app changelog is not empty.
++    if (!cargoVersion) return null;
++    if (overrides.has(cargoVersion)) return [overrides.get(cargoVersion)];
++    return [{
++      version: cargoVersion,
++      date: new Date().toISOString().slice(0, 10),
++      changes: ["Maintenance release"],
++    }];
+   }
+ 
+   const entries = [];

@@ -1,0 +1,299 @@
+diff --git b/gpui/js/hp-keyboard.ts b/gpui/js/hp-keyboard.ts
+new file mode 100644
+index 0000000..89563cd
+--- /dev/null
++++ b/gpui/js/hp-keyboard.ts
+@@ -0,0 +1,239 @@
++// HP 970/975 keyboard dongle (03f0:6344) keyboard channel.
++//
++// The dongle exposes three vendor collections (report IDs 1-3): report ID 1
++// is the paired keyboard ("IvyKB"), report ID 2 the dongle ("IvyDongle") and
++// report ID 3 the paired mouse ("Brain"). The keyboard answers HP's 0x0CF3
++// packet protocol with the same 20-byte frames as the mouse channel: a 4-byte
++// header (12-bit signature, 4-bit device, 10-bit length, 6-bit sequence)
++// followed by 16 payload bytes.
++//
++// Supported here: firmware identity, serial number and battery level. The
++// programmable keys and backlight controls are not exposed yet.
++
++import type { KeyboardStatus } from "@openmouse/keyboard-protocol/drivers/keyboard-types";
++
++const HP_SIGNATURE = 0x0cf3;
++const HP_VENDOR_ID = 0x03f0;
++const HP_970_DONGLE_PRODUCT_ID = 0x6344;
++const HP_KEYBOARD_REPORT_ID = 1;
++const HP_REPORT_BYTES = 20;
++const HP_CHUNK_BYTES = HP_REPORT_BYTES - 4;
++const HP_REPLY_TIMEOUT_MS = 1200;
++
++/** The WebHID filter selecting the HP 970/975 dongle's keyboard channel. */
++export const HP_KEYBOARD_HID_FILTERS = [
++  { vendorId: HP_VENDOR_ID, productId: HP_970_DONGLE_PRODUCT_ID, usagePage: 0xff00, usage: 1 },
++];
++
++const COMMAND = {
++  firmware: 0,
++  battery: 5,
++};
++
++const BATTERY_QUERY = [0xff, 0xff, 0xff, 0x06];
++
++interface HpFrame {
++  kind: number;
++  length: number;
++  sequence: number;
++  chunk: Uint8Array;
++}
++
++function hasCollection(
++  collections: readonly HIDCollectionInfo[] | undefined,
++  usagePage: number,
++  usage?: number,
++): boolean {
++  return (collections ?? []).some(
++    (collection) =>
++      (collection.usagePage === usagePage && (usage === undefined || collection.usage === usage)) ||
++      hasCollection(collection.children, usagePage, usage),
++  );
++}
++
++function u16(bytes: Uint8Array, offset: number): number {
++  return bytes[offset] | (bytes[offset + 1] << 8);
++}
++
++export class HpKeyboardHidClient {
++  private readonly device: HIDDevice;
++  private readonly reportId = HP_KEYBOARD_REPORT_ID;
++  private readonly frames: HpFrame[] = [];
++  private readonly waiters: Array<(frame: HpFrame | null) => void> = [];
++  private listener: ((event: HIDInputReportEvent) => void) | null = null;
++  private queue: Promise<unknown> = Promise.resolve();
++
++  constructor(device: HIDDevice) {
++    this.device = device;
++  }
++
++  static isSupported(device: HIDDevice): boolean {
++    if (device.vendorId !== HP_VENDOR_ID || device.productId !== HP_970_DONGLE_PRODUCT_ID) {
++      return false;
++    }
++    return hasCollection(device.collections, 0xff00, 1);
++  }
++
++  async open(): Promise<void> {
++    if (!this.device.opened) await this.device.open();
++    if (!this.listener) {
++      this.listener = (event) => this.onReport(event);
++      this.device.addEventListener("inputreport", this.listener);
++    }
++  }
++
++  async close(): Promise<void> {
++    if (this.listener) {
++      this.device.removeEventListener("inputreport", this.listener);
++      this.listener = null;
++    }
++    for (const waiter of this.waiters.splice(0)) waiter(null);
++    this.frames.length = 0;
++    if (this.device.opened) await this.device.close();
++  }
++
++  private onReport(event: HIDInputReportEvent): void {
++    if (event.reportId !== this.reportId) return;
++    const data = new Uint8Array(event.data.buffer, event.data.byteOffset, event.data.byteLength);
++    if (data.length < 4) return;
++    const signature = data[0] | ((data[1] & 0x0f) << 8);
++    const frame: HpFrame = {
++      kind: signature - HP_SIGNATURE,
++      length: data[2] | ((data[3] & 0x03) << 8),
++      sequence: data[3] >> 2,
++      chunk: data.slice(4),
++    };
++    if (this.waiters.length > 0) {
++      this.waiters.shift()?.(frame);
++    } else {
++      this.frames.push(frame);
++      if (this.frames.length > 64) this.frames.shift();
++    }
++  }
++
++  private nextFrame(timeoutMs: number): Promise<HpFrame | null> {
++    if (this.frames.length > 0) return Promise.resolve(this.frames.shift() ?? null);
++    if (timeoutMs <= 0) return Promise.resolve(null);
++    return new Promise((resolve) => {
++      const waiter = (frame: HpFrame | null) => {
++        clearTimeout(timer);
++        resolve(frame);
++      };
++      const timer = setTimeout(() => {
++        const index = this.waiters.indexOf(waiter);
++        if (index >= 0) this.waiters.splice(index, 1);
++        resolve(null);
++      }, timeoutMs);
++      this.waiters.push(waiter);
++    });
++  }
++
++  private frame(kind: number, payload: Uint8Array): Uint8Array {
++    const signature = HP_SIGNATURE + kind;
++    const data = new Uint8Array(HP_REPORT_BYTES);
++    data[0] = signature & 0xff;
++    data[1] = (signature >> 8) & 0x0f;
++    data[2] = payload.length & 0xff;
++    data[3] = (payload.length >> 8) & 0x03;
++    data.set(payload.subarray(0, HP_CHUNK_BYTES), 4);
++    return data;
++  }
++
++  private request(kind: number, payload: Uint8Array): Promise<Uint8Array> {
++    const run = async (): Promise<Uint8Array> => {
++      await this.open();
++      this.frames.length = 0;
++      const responseKind = kind + 1;
++      await this.device.sendReport(this.reportId, this.frame(kind, payload) as unknown as BufferSource);
++      const deadline = Date.now() + HP_REPLY_TIMEOUT_MS;
++      let expectedLength: number | null = null;
++      let expectedSequence = 0;
++      const reply: number[] = [];
++      while (Date.now() < deadline) {
++        const frame = await this.nextFrame(deadline - Date.now());
++        if (!frame) break;
++        if (frame.kind !== responseKind) continue;
++        if (frame.sequence === 0) {
++          expectedLength = frame.length;
++          expectedSequence = 1;
++          reply.length = 0;
++        } else if (expectedLength === null || frame.sequence !== expectedSequence) {
++          continue;
++        } else {
++          expectedSequence += 1;
++        }
++        reply.push(...frame.chunk);
++        if (expectedLength !== null && reply.length >= expectedLength) {
++          return Uint8Array.from(reply.slice(0, expectedLength));
++        }
++      }
++      throw new Error(`HP keyboard did not answer command 0x${kind.toString(16)}`);
++    };
++    const result = this.queue.then(run, run);
++    this.queue = result.catch(() => undefined);
++    return result;
++  }
++
++  private async queryFirmware(): Promise<{ version: string; serial: string | null } | null> {
++    const payload = await this.request(COMMAND.firmware, new Uint8Array());
++    if (payload.length < 4) return null;
++    const rawVersion = u16(payload, 0);
++    const items: string[] = [];
++    for (let offset = 4; offset < payload.length; ) {
++      const size = payload[offset];
++      offset += 1;
++      if (size === 0) break;
++      items.push(new TextDecoder().decode(payload.slice(offset, offset + size)));
++      offset += size;
++    }
++    return {
++      version: `${Math.floor(rawVersion / 1000)}.${Math.floor((rawVersion % 1000) / 10)}.${rawVersion % 10}`,
++      serial: items[1] ?? null,
++    };
++  }
++
++  private async queryBattery(): Promise<number | null> {
++    const payload = await this.request(COMMAND.battery, Uint8Array.from(BATTERY_QUERY));
++    if (payload.length < 5) return null;
++    const level = payload[4];
++    return level <= 100 ? level : null;
++  }
++
++  async readStatus(): Promise<KeyboardStatus> {
++    await this.open();
++    let firmware: { version: string; serial: string | null } | null = null;
++    let batteryPercent: number | null = null;
++    try {
++      firmware = await this.queryFirmware();
++    } catch {
++      // The keyboard may sleep; battery or firmware wake it.
++    }
++    try {
++      batteryPercent = await this.queryBattery();
++    } catch {
++      // Battery is optional when the keyboard is charging or asleep.
++    }
++    if (!firmware && batteryPercent === null) {
++      throw new Error("The HP 970/975 keyboard channel did not answer; wake the keyboard and try again.");
++    }
++    const status = {
++      brand: "HP",
++      name: "HP 970/975 Series Keyboard",
++      ui: {
++        defaultDisplayName: "HP 970/975 Series Keyboard",
++      },
++      connectionType: "Wireless",
++      connectionDetail: "2.4 GHz dongle",
++      firmware: firmware?.version ? [`Keyboard ${firmware.version}`] : [],
++      firmwareVersion: firmware?.version ?? null,
++      layout: null,
++      serial: firmware?.serial ?? null,
++      activeProfile: null,
++      profileCount: null,
++      profileNames: [],
++      batteryPercent,
++      batteryState: "Unknown",
++    };
++    return status as unknown as KeyboardStatus;
++  }
++}
+diff --git a/gpui/js/keyboards.ts b/gpui/js/keyboards.ts
+index bfd5efe..96c4792 100644
+--- a/gpui/js/keyboards.ts
++++ b/gpui/js/keyboards.ts
+@@ -14,6 +14,7 @@ import { isMchoseKeyboardControl, MCHOSE_FEATURES, mchoseOp, mchoseSections, wri
+ import { AULA_FEATURES, aulaLightingSections, aulaOp, aulaSections, isAulaKeyboardControl, writeAulaKeyboard } from "./keyboard-aula";
+ import { DEVICE_DRIVERS, type DeviceDriver } from "@openmouse/keyboard-protocol/drivers/registry";
+ import { SUPPORTED_HID_FILTERS } from "@openmouse/keyboard-protocol/drivers/vendors";
++import { HP_KEYBOARD_HID_FILTERS, HpKeyboardHidClient } from "./hp-keyboard";
+ import { listHidInterfaces, TauriHidDevice, type HidInterfaceInfo } from "./native-hid/tauri-hid-device";
+ import { isHidBusyError, withHidOpenLock } from "./native-hid/hid-open-lock";
+ import { isLogitechKeyboardControl, logitechKeyboardSections, writeLogitechKeyboard } from "./keyboard-logitech";
+@@ -31,7 +32,15 @@ export interface KeyboardCandidate {
+ }
+ 
+ type Filter = { vendorId?: number; productId?: number; usagePage?: number; usage?: number };
+-const filters = SUPPORTED_HID_FILTERS as Filter[];
++const HP_KEYBOARD_DRIVER: DeviceDriver = {
++  brand: "HP",
++  supports: (device: HIDDevice) => HpKeyboardHidClient.isSupported(device),
++  create: (device: HIDDevice) => new HpKeyboardHidClient(device) as any,
++  score: () => 10,
++};
++const KEYBOARD_DRIVERS = [HP_KEYBOARD_DRIVER, ...DEVICE_DRIVERS];
++const KEYBOARD_FILTERS = [...HP_KEYBOARD_HID_FILTERS, ...SUPPORTED_HID_FILTERS];
++const filters = KEYBOARD_FILTERS as Filter[];
+ 
+ /** Longest a board may take to describe itself. */
+ const READ_TIMEOUT_MS = 20000;
+@@ -53,7 +62,7 @@ function deviceFor(info: HidInterfaceInfo): TauriHidDevice {
+ 
+ function driverFor(info: HidInterfaceInfo): DeviceDriver | undefined {
+   const device = deviceFor(info);
+-  return DEVICE_DRIVERS.find((driver) => {
++  return KEYBOARD_DRIVERS.find((driver) => {
+     try {
+       return driver.supports(device);
+     } catch {
+@@ -99,7 +108,14 @@ export async function listKeyboards(taken: Set<string>, previous: ReadonlyMap<st
+   const found: KeyboardCandidate[] = [];
+   for (const info of await listHidInterfaces(vendors)) {
+     if (taken.has(info.key)) {
+-      if (info.vendorId === 0x046d && info.productId === 0xc547) {
++      if (info.vendorId === 0x03f0 && info.productId === 0x6344) {
++        const key = `${info.key}/keyboard`;
++        found.push({
++          info: { ...info, key, receiverKey: info.key, productString: "HP 970/975 Series Keyboard" },
++          brands: ["HP"],
++          kind: "keyboard",
++        });
++      } else if (info.vendorId === 0x046d && info.productId === 0xc547) {
+         const key = `${info.key}/keyboard`;
+         const name = await sharedReceiverKeyboard(info, previous.get(key)?.info.productString);
+         if (name) {

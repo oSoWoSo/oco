@@ -1,0 +1,367 @@
+diff --git a/gpui/js/native-hid/brands.ts b/gpui/js/native-hid/brands.ts
+index 7295aa7..dd6ead2 100644
+--- a/gpui/js/native-hid/brands.ts
++++ b/gpui/js/native-hid/brands.ts
+@@ -15,8 +15,20 @@
+ import { DEVICE_DRIVERS } from "@openmouse/protocol/drivers/registry";
+ import { SUPPORTED_HID_FILTERS, VENDOR_ID } from "@openmouse/protocol/drivers/vendors";
+ import type { MouseStatus } from "@openmouse/protocol/drivers/mouse-types";
++import { HP_HID_FILTERS, HpHidClient } from "./hp";
+ import { TauriHidDevice, type HidInterfaceInfo } from "./tauri-hid-device";
+ 
++/** HP 970/975 keyboard dongle's mouse channel (Bridge-only upstream driver). */
++const HP_DRIVER = {
++  brand: "HP",
++  supports: (device: HIDDevice) => HpHidClient.isSupported(device),
++  create: (device: HIDDevice) => new HpHidClient(device),
++  score: () => 10,
++};
++
++const ALL_DRIVERS = [HP_DRIVER, ...DEVICE_DRIVERS];
++const ALL_FILTERS = [...HP_HID_FILTERS, ...SUPPORTED_HID_FILTERS];
++
+ /** The shared shape the library's driver classes implement. */
+ export interface SupportedClient {
+   open(onReport?: (report: unknown) => void): Promise<void>;
+@@ -49,7 +61,7 @@ const HIDDEN_BRANDS = new Set(["Wooting"]);
+ export function allKnownVendorIds(): number[] {
+   return [
+     ...new Set(
+-      SUPPORTED_HID_FILTERS.flatMap((filter) => (filter.vendorId === undefined ? [] : [filter.vendorId])),
++      ALL_FILTERS.flatMap((filter) => (filter.vendorId === undefined ? [] : [filter.vendorId])),
+     ),
+   ];
+ }
+@@ -77,10 +89,10 @@ function preferredCollectionFor(
+   vendorId: number,
+   productId: number,
+ ): { usagePage: number; usage: number } | undefined {
+-  const exact = SUPPORTED_HID_FILTERS.find(
++  const exact = ALL_FILTERS.find(
+     (filter) => filter.vendorId === vendorId && filter.productId === productId,
+   );
+-  const brandWide = SUPPORTED_HID_FILTERS.find(
++  const brandWide = ALL_FILTERS.find(
+     (filter) => filter.vendorId === vendorId && filter.productId === undefined,
+   );
+   for (const filter of [exact, brandWide]) {
+@@ -107,7 +119,7 @@ function preferredCollectionFor(
+  */
+ export function candidatesForVendorId(vendorId: number, productId: number): BrandedCandidate[] {
+   const preferredCollection = preferredCollectionFor(vendorId, productId);
+-  return DEVICE_DRIVERS.filter((driver) => !HIDDEN_BRANDS.has(driver.brand)).map((driver) => ({
++  return ALL_DRIVERS.filter((driver) => !HIDDEN_BRANDS.has(driver.brand)).map((driver) => ({
+     brand: driver.brand,
+     create: driver.create as unknown as (device: HIDDevice) => SupportedClient | null,
+     score: driver.score,
+diff --git b/gpui/js/native-hid/hp.ts b/gpui/js/native-hid/hp.ts
+new file mode 100644
+index 0000000..326f8c5
+--- /dev/null
++++ b/gpui/js/native-hid/hp.ts
+@@ -0,0 +1,305 @@
++// HP 970/975 keyboard dongle (03f0:6344) mouse channel.
++//
++// The dongle exposes three vendor collections (report IDs 1-3); the paired
++// mouse answers on report ID 3 with HP's 0x0CF3 packet protocol, the same one
++// pop-os/mouse-configurator speaks to the HP 935 Creator mouse. Each report is
++// a 4-byte header (12-bit signature, 4-bit device, 10-bit length, 6-bit
++// sequence) followed by 16 payload bytes; larger replies span frames.
++//
++// Supported: firmware identity, battery percentage, DPI read/write. The
++// protocol has no polling-rate control.
++
++import type { MouseStatus } from "@openmouse/protocol/drivers/mouse-types";
++import type { SupportedClient } from "./brands";
++
++const HP_SIGNATURE = 0x0cf3;
++const HP_VENDOR_ID = 0x03f0;
++const HP_970_DONGLE_PRODUCT_ID = 0x6344;
++const HP_MOUSE_REPORT_ID = 3;
++const HP_REPORT_BYTES = 20;
++const HP_CHUNK_BYTES = HP_REPORT_BYTES - 4;
++const HP_REPLY_TIMEOUT_MS = 1200;
++const HP_MIN_DPI = 800;
++const HP_MAX_DPI = 3000;
++const HP_DPI_STEP = 50;
++
++/** The WebHID filter that selects the HP 970/975 dongle's mouse channel. */
++export const HP_HID_FILTERS = [
++  { vendorId: HP_VENDOR_ID, productId: HP_970_DONGLE_PRODUCT_ID, usagePage: 0xff02, usage: 1 },
++];
++
++const COMMAND = {
++  firmware: 0,
++  battery: 5,
++  dpi: 17,
++};
++
++const BATTERY_QUERY = [0xff, 0xff, 0xff, 0x06];
++
++interface HpFrame {
++  kind: number;
++  length: number;
++  sequence: number;
++  chunk: Uint8Array;
++}
++
++function hasCollection(
++  collections: readonly HIDCollectionInfo[] | undefined,
++  usagePage: number,
++  usage?: number,
++): boolean {
++  return (collections ?? []).some(
++    (collection) =>
++      (collection.usagePage === usagePage && (usage === undefined || collection.usage === usage)) ||
++      hasCollection(collection.children, usagePage, usage),
++  );
++}
++
++function u16(bytes: Uint8Array, offset: number): number {
++  return bytes[offset] | (bytes[offset + 1] << 8);
++}
++
++function sleep(ms: number): Promise<void> {
++  return new Promise((resolve) => setTimeout(resolve, ms));
++}
++
++export class HpHidClient implements SupportedClient {
++  private readonly device: HIDDevice;
++  private readonly reportId = HP_MOUSE_REPORT_ID;
++  private readonly frames: HpFrame[] = [];
++  private readonly waiters: Array<(frame: HpFrame | null) => void> = [];
++  private listener: ((event: HIDInputReportEvent) => void) | null = null;
++  private queue: Promise<unknown> = Promise.resolve();
++  private dpiRange = { min: HP_MIN_DPI, max: HP_MAX_DPI, step: HP_DPI_STEP };
++
++  constructor(device: HIDDevice) {
++    this.device = device;
++  }
++
++  static isSupported(device: HIDDevice): boolean {
++    if (device.vendorId !== HP_VENDOR_ID || device.productId !== HP_970_DONGLE_PRODUCT_ID) {
++      return false;
++    }
++    return hasCollection(device.collections, 0xff02, 1) || hasCollection(device.collections, 0xff00, 1);
++  }
++
++  getDpiOptions(): number[] {
++    const options: number[] = [];
++    for (let dpi = this.dpiRange.min; dpi <= this.dpiRange.max; dpi += this.dpiRange.step) {
++      options.push(dpi);
++    }
++    return options;
++  }
++
++  async open(): Promise<void> {
++    if (!this.device.opened) await this.device.open();
++    if (!this.listener) {
++      this.listener = (event) => this.onReport(event);
++      this.device.addEventListener("inputreport", this.listener);
++    }
++  }
++
++  async close(): Promise<void> {
++    if (this.listener) {
++      this.device.removeEventListener("inputreport", this.listener);
++      this.listener = null;
++    }
++    for (const waiter of this.waiters.splice(0)) waiter(null);
++    this.frames.length = 0;
++    if (this.device.opened) await this.device.close();
++  }
++
++  private onReport(event: HIDInputReportEvent): void {
++    if (event.reportId !== this.reportId) return;
++    const data = new Uint8Array(event.data.buffer, event.data.byteOffset, event.data.byteLength);
++    if (data.length < 4) return;
++    const signature = data[0] | ((data[1] & 0x0f) << 8);
++    const frame: HpFrame = {
++      kind: signature - HP_SIGNATURE,
++      length: data[2] | ((data[3] & 0x03) << 8),
++      sequence: data[3] >> 2,
++      chunk: data.slice(4),
++    };
++    if (this.waiters.length > 0) {
++      this.waiters.shift()?.(frame);
++    } else {
++      this.frames.push(frame);
++      if (this.frames.length > 64) this.frames.shift();
++    }
++  }
++
++  private nextFrame(timeoutMs: number): Promise<HpFrame | null> {
++    if (this.frames.length > 0) return Promise.resolve(this.frames.shift() ?? null);
++    if (timeoutMs <= 0) return Promise.resolve(null);
++    return new Promise((resolve) => {
++      const waiter = (frame: HpFrame | null) => {
++        clearTimeout(timer);
++        resolve(frame);
++      };
++      const timer = setTimeout(() => {
++        const index = this.waiters.indexOf(waiter);
++        if (index >= 0) this.waiters.splice(index, 1);
++        resolve(null);
++      }, timeoutMs);
++      this.waiters.push(waiter);
++    });
++  }
++
++  private frame(kind: number, payload: Uint8Array): Uint8Array {
++    const signature = HP_SIGNATURE + kind;
++    const data = new Uint8Array(HP_REPORT_BYTES);
++    data[0] = signature & 0xff;
++    data[1] = (signature >> 8) & 0x0f;
++    data[2] = payload.length & 0xff;
++    data[3] = (payload.length >> 8) & 0x03;
++    data.set(payload.subarray(0, HP_CHUNK_BYTES), 4);
++    return data;
++  }
++
++  private async write(kind: number, payload: Uint8Array): Promise<void> {
++    await this.open();
++    await this.device.sendReport(this.reportId, this.frame(kind, payload) as unknown as BufferSource);
++  }
++
++  private request(kind: number, payload: Uint8Array): Promise<Uint8Array> {
++    const run = async (): Promise<Uint8Array> => {
++      await this.open();
++      this.frames.length = 0;
++      const responseKind = kind + 1;
++      await this.device.sendReport(this.reportId, this.frame(kind, payload) as unknown as BufferSource);
++      const deadline = Date.now() + HP_REPLY_TIMEOUT_MS;
++      let expectedLength: number | null = null;
++      let expectedSequence = 0;
++      const reply: number[] = [];
++      while (Date.now() < deadline) {
++        const frame = await this.nextFrame(deadline - Date.now());
++        if (!frame) break;
++        if (frame.kind !== responseKind) continue;
++        if (frame.sequence === 0) {
++          expectedLength = frame.length;
++          expectedSequence = 1;
++          reply.length = 0;
++        } else if (expectedLength === null || frame.sequence !== expectedSequence) {
++          continue;
++        } else {
++          expectedSequence += 1;
++        }
++        reply.push(...frame.chunk);
++        if (expectedLength !== null && reply.length >= expectedLength) {
++          return Uint8Array.from(reply.slice(0, expectedLength));
++        }
++      }
++      throw new Error(`HP mouse did not answer command 0x${kind.toString(16)}`);
++    };
++    const result = this.queue.then(run, run);
++    this.queue = result.catch(() => undefined);
++    return result;
++  }
++
++  private async queryFirmware(): Promise<{ version: string } | null> {
++    const payload = await this.request(COMMAND.firmware, new Uint8Array());
++    if (payload.length < 4) return null;
++    const rawVersion = u16(payload, 0);
++    return {
++      version: `${Math.floor(rawVersion / 1000)}.${Math.floor((rawVersion % 1000) / 10)}.${rawVersion % 10}`,
++    };
++  }
++
++  private async queryBattery(): Promise<{ percent: number | null } | null> {
++    const payload = await this.request(COMMAND.battery, Uint8Array.from(BATTERY_QUERY));
++    if (payload.length < 5) return null;
++    const level = payload[4];
++    return { percent: level <= 100 ? level : null };
++  }
++
++  private async queryDpi(): Promise<{ dpi: number } | null> {
++    const payload = await this.request(COMMAND.dpi, Uint8Array.from([0, 4, 0, 0]));
++    if (payload.length < 15 || payload[0] !== 0) return null;
++    const max = u16(payload, 1);
++    const min = u16(payload, 3);
++    const dpi = u16(payload, 5);
++    const step = u16(payload, 7);
++    if (min > 0 && max >= min && step > 0) this.dpiRange = { min, max, step };
++    return { dpi };
++  }
++
++  async readStatus(): Promise<MouseStatus> {
++    await this.open();
++    let firmware: { version: string } | null = null;
++    let battery: { percent: number | null } | null = null;
++    let dpi: { dpi: number } | null = null;
++    try {
++      firmware = await this.queryFirmware();
++    } catch {
++      // Older or sleeping firmware may not answer every query; DPI or battery
++      // still identifies the mouse.
++    }
++    try {
++      battery = await this.queryBattery();
++    } catch {
++      // The battery query is optional for the panel.
++    }
++    try {
++      dpi = await this.queryDpi();
++    } catch {
++      // Handled below.
++    }
++    if (!dpi && !battery) {
++      throw new Error("The HP 970/975 mouse channel did not answer; wake the mouse and try again.");
++    }
++    const status = {
++      brand: "HP",
++      name: "HP 970/975 Series Mouse",
++      ui: {
++        settingsReady: dpi !== null,
++        forceShowBattery: true,
++        hideUnsupportedPollingRates: true,
++        pollingReadOnly: true,
++        hidePollingCard: true,
++        hideProcessingCard: true,
++        hideSignalCard: true,
++        hideSleepCard: true,
++        defaultDisplayName: "HP 970/975 Series Mouse",
++        dpiStageEditor: {
++          maxStages: 1,
++          countEditable: false,
++          minDpi: this.dpiRange.min,
++          maxDpi: this.dpiRange.max,
++          stepDpi: this.dpiRange.step,
++        },
++      },
++      batteryPercent: battery?.percent ?? null,
++      batteryState: "Unknown",
++      dpi: dpi?.dpi ?? 0,
++      pollingRateHz: 0,
++      activeProfile: null,
++      connectionType: "Wireless",
++      connectionDetail: "2.4 GHz dongle",
++      liftOffDistance: null,
++      firmware: firmware?.version ? [`Mouse ${firmware.version}`] : [],
++    };
++    return status as unknown as MouseStatus;
++  }
++
++  async setDpi(dpi: number): Promise<number> {
++    const value = Math.round(Number(dpi));
++    if (!Number.isFinite(value) || value < this.dpiRange.min || value > this.dpiRange.max) {
++      throw new Error(`HP mouse supports ${this.dpiRange.min}-${this.dpiRange.max} DPI.`);
++    }
++    if ((value - this.dpiRange.min) % this.dpiRange.step !== 0) {
++      throw new Error(`HP mouse supports DPI in ${this.dpiRange.step} steps.`);
++    }
++    await this.write(COMMAND.dpi, Uint8Array.from([0, 0, value & 0xff, (value >> 8) & 0xff]));
++    await sleep(60);
++    const confirmed = await this.queryDpi();
++    if (!confirmed || confirmed.dpi !== value) {
++      throw new Error(`The mouse kept ${confirmed?.dpi ?? "an unknown DPI"} instead of ${value}.`);
++    }
++    return value;
++  }
++
++  async setPollingRate(rate: number): Promise<number> {
++    if (!Number.isFinite(Number(rate)) || Number(rate) <= 0) return 0;
++    throw new Error(`The HP mouse does not support setting the polling rate (${rate} Hz).`);
++  }
++}

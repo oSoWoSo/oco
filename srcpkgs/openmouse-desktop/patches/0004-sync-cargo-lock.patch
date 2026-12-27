@@ -1,0 +1,13 @@
+The v1.10.1 release bumped the manifest but left the root package at
+1.9.1 in Cargo.lock. Sync that entry so locked builds can proceed
+without changing any dependency pins.
+
+--- a/gpui/Cargo.lock
++++ b/gpui/Cargo.lock
+@@ -5246,5 +5246,5 @@
+ [[package]]
+ name = "openmouse-gpui"
+-version = "1.9.1"
++version = "1.10.1"
+ dependencies = [
+  "anyhow",

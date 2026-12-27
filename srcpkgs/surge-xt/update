@@ -1,0 +1,2 @@
+# The release's surge-source archive name encodes its commit; update _commit too.
+disabled="source archive name contains the release commit"

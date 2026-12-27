@@ -301,6 +301,7 @@
 !/srcpkgs/odin2-standalone
 !/srcpkgs/odin2-vst3
 !/srcpkgs/omniroute
+!/srcpkgs/oo7
 !/srcpkgs/open-code-review
 !/srcpkgs/opencode
 !/srcpkgs/opencode2
@@ -326,6 +327,7 @@
 !/srcpkgs/python3-hishel
 !/srcpkgs/python3-inline-snapshot
 !/srcpkgs/python3-linkify-it-py
+!/srcpkgs/python3-oo7
 !/srcpkgs/python3-patool
 !/srcpkgs/python3-PyGithub
 !/srcpkgs/python3-structlog

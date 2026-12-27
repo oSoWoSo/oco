@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Spotatui
+Comment=Music player for the terminal
+Exec=spotatui
+Icon=spotatui
+Terminal=true
+Categories=AudioVideo;Audio;Player;

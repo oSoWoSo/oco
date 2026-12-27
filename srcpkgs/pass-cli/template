@@ -1,0 +1,15 @@
+# Template file for 'pass-cli'
+pkgname=pass-cli
+version=0.20.0
+revision=1
+build_style=go
+go_import_path=github.com/arimxyer/pass-cli
+go_ldflags="-X pass-cli/cmd.version=$version"
+short_desc="Password and API key manager for folks who live in the command line"
+maintainer="zenobit <zen@osowoso.org>"
+license=Apache-2.0
+homepage="https://github.com/arimxyer/pass-cli"
+changelog="https://raw.githubusercontent.com/arimxyer/pass-cli/refs/heads/main/CHANGELOG.md"
+distfiles="https://github.com/arimxyer/pass-cli/archive/v$version/pass-cli-v$version.tar.gz"
+checksum=b52325e56cce83eaf4fea951272037a63ac6c5fc33ad0ad18538cd383ff3f224
+make_check=no #Tests require DBus and interactive input, unavailable in build environment

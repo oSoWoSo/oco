@@ -1,0 +1,28 @@
+# Template file for 'askr'
+pkgname=askr
+version=0.2.0
+revision=1
+build_style=cargo
+make_install_args="--path crates/askr"
+configure_args="--no-default-features
+ $(vopt_if keyring '--features keyring')
+ $(vopt_if polkit '--features polkit')
+ $(vopt_if pinentry '--features pinentry')"
+hostmakedepends="pkgconf"
+makedepends="fontconfig-devel libxkbcommon-devel wayland-devel
+ $(vopt_if polkit elogind-devel)"
+depends="$(vopt_if polkit polkit)"
+checkdepends="dejavu-fonts-ttf"
+short_desc="Wayland-native keyring prompter, polkit agent and pinentry"
+maintainer="Coolllyn <leanhduc673@gmail.com>"
+license="GPL-3.0-only"
+homepage="https://github.com/Gigas002/askr"
+changelog="https://raw.githubusercontent.com/Gigas002/askr/master/CHANGELOG.md"
+distfiles="https://github.com/Gigas002/askr/archive/refs/tags/v${version}.tar.gz"
+checksum=8de4d46c51d3a81f0eb4da1bc4ec84ace8b011c852ef643f709f3494e5cf04d8
+
+build_options="keyring polkit pinentry"
+build_options_default="keyring polkit pinentry"
+desc_option_keyring="Build askr-keyring (keyring prompter)"
+desc_option_polkit="Build askr-polkit (polkit authentication agent)"
+desc_option_pinentry="Build askr-pinentry (GnuPG pinentry)"

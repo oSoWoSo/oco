@@ -1,0 +1,20 @@
+# Template file for 'spotatui'
+pkgname=spotatui
+version=0.50.0
+revision=1
+build_style=cargo
+hostmakedepends="pkg-config cmake clang rust-bindgen"
+makedepends="openssl-devel dbus-devel libxcb-devel alsa-lib-devel"
+depends="desktop-file-utils hicolor-icon-theme"
+short_desc="Music player for the desktop and the terminal"
+maintainer="zenobit <zen@osowoso.org>"
+license="MIT"
+homepage="https://github.com/LargeModGames/spotatui"
+distfiles="https://github.com/LargeModGames/spotatui/archive/refs/tags/v${version}.tar.gz"
+checksum=c982c156998106a2df6f578bcc0c241e289855dc6524a1f13f880c43fb466b18
+
+post_install() {
+	vinstall "${FILESDIR}/spotatui.desktop" 644 usr/share/applications
+	vinstall assets/logo/spotatui-app.svg 644 usr/share/icons/hicolor/scalable/apps spotatui.svg
+	vlicense LICENSE
+}

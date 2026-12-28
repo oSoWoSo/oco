@@ -1,7 +1,7 @@
 # Template file for 'waterfox-bin'
 pkgname=waterfox-bin
-version=6.7.10
-revision=2
+version=6.7.11
+revision=1
 archs="x86_64 aarch64"
 conf_files="/opt/waterfox/distribution/policies.json"
 depends="hicolor-icon-theme pciutils"
@@ -12,8 +12,8 @@ homepage="https://www.waterfox.net"
 changelog="https://www.waterfox.net/docs/releases/${version}/"
 distfiles="https://cdn.waterfox.com/waterfox/releases/${version}/Linux_x86_64/waterfox-${version}.tar.bz2>waterfox-${version}-x64.tar.bz2
  https://cdn.waterfox.com/waterfox/releases/${version}/Linux_aarch64/waterfox-${version}.tar.bz2>waterfox-${version}-arm64.tar.bz2"
-checksum="e22b00ec2c52b53d8d82791472a0e7d36c82ee8ef88f7aa6c112577453aaaeb7
- ee1cd6e74604217472c8c55881efbd3915d69397ed9079e5b29548ded0ae7d36"
+checksum="6334cd7b033ff0d6353a2c75c5f112c87947d4f8d409d3a64233d31342b58fe6
+ c3dc604570950d6799a8e09b2d560737882cc273b314c1c3cfb8fa951f80841d"
 nopie=yes
 
 do_extract() {

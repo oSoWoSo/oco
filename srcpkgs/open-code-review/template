@@ -1,6 +1,6 @@
 # Template file for 'open-code-review'
 pkgname=open-code-review
-version=1.15.3
+version=1.15.4
 revision=1
 build_style=go
 go_import_path="github.com/alibaba/open-code-review"
@@ -12,4 +12,4 @@ maintainer="zenobit <zen@osowoso.org>"
 license="Apache-2.0"
 homepage="https://github.com/alibaba/open-code-review"
 distfiles="https://github.com/alibaba/open-code-review/archive/refs/tags/v${version}.tar.gz"
-checksum=1aa46fc06d1cf75b0d5328d2bd131feb5e0ca06daee0b0a28c95025346bdb70a
+checksum=0a2c3c6803904b735d83a8f65866c303831cb65bff4b806cbda36154a505fb5b

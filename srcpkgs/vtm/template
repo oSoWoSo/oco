@@ -1,6 +1,6 @@
 # Template file for 'vtm'
 pkgname=vtm
-version=2026.12.26
+version=2026.12.27
 revision=1
 build_style=cmake
 configure_args="-DBUILD_TESTING=ON -DFORCE_VENDORED_DEPS=OFF"
@@ -11,7 +11,7 @@ maintainer="zenobit <zen@osowoso.org>"
 license="MIT"
 homepage="https://github.com/directvt/vtm"
 distfiles="https://github.com/directvt/vtm/archive/refs/tags/v${version}.tar.gz"
-checksum=4efe3bd6f805d79038d7b5916f084cbc1be0a22ecff78f6cb4fa0c83076760bc
+checksum=82a376a78ed2176d4173a4467ee50ec7ebcabbe24dfcdf6e4465449097960fb4
 
 pre_configure() {
 	if [ -n "$XBPS_CROSS_BUILD" ]; then

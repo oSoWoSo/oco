@@ -1,8 +1,10 @@
 # Template file for 'caerus'
 pkgname=caerus
 version=0.9.0
-revision=1
+revision=2
 build_style=cargo
+configure_args="--no-default-features
+ --features caerus/xbps,caerus/flatpak,caerus/appimage,caerus/firmware"
 hostmakedepends="pkg-config clang glib-devel"
 makedepends="gtk4-devel libxbps-devel glib-devel"
 depends="polkit"

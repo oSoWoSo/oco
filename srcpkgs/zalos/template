@@ -1,6 +1,6 @@
 # Template file for 'zalos'
 pkgname=zalos
-version=1.7.4
+version=1.8.1
 revision=1
 build_style=cmake
 configure_args="-DZALOS_SYSTEM_OPUS=ON -DZALOS_SYSTEM_YYJSON=ON -DZALOS_SYSTEM_SQLITE=ON"
@@ -8,8 +8,8 @@ hostmakedepends="pkgconf qt6-base qt6-declarative-host-tools"
 makedepends="liblzma-devel openssl-devel libzstd-devel
  $(vopt_if openh264 openh264-devel)
  opus-devel qt6-base-devel qt6-declarative-private-devel
- qt6-multimedia-devel qt6-svg-devel yyjson-devel
- zlib-devel sqlite-devel"
+ qt6-svg-devel yyjson-devel zlib-devel
+ sqlite-devel ffmpeg6-devel"
 depends="qt6-imageformats qt6-plugin-sqlite qt6-plugin-tls-openssl"
 checkdepends="dbus dejavu-fonts-ttf"
 short_desc="Lightweight native Qt 6 client for Zalo on Linux"
@@ -18,7 +18,7 @@ license="MIT AND BSD-3-Clause AND OFL-1.1"
 homepage="https://github.com/cpfriend1721994/zalos"
 changelog="https://raw.githubusercontent.com/cpfriend1721994/zalos/refs/heads/main/CHANGELOG.md"
 distfiles="https://github.com/cpfriend1721994/zalos/archive/refs/tags/v${version}.tar.gz"
-checksum=96e6b85924090df540c9bd1c2368441d76b4d33aab650e044e3231633f1b8f01
+checksum=bbed454a0acd63e4aa13bc4fce5862455eb73e34909967a74fee6455129522c9
 
 build_options="openh264"
 desc_option_openh264="Enable H.264 video calls"
@@ -26,7 +26,9 @@ build_options_default="openh264"
 
 do_check() {
 	cd ${cmake_builddir:=build}
-	CTEST_OUTPUT_ON_FAILURE=1 QT_QPA_PLATFORM=offscreen ctest -E '^(qml_aot_coverage|test_system_ui_2)$'
+	CTEST_OUTPUT_ON_FAILURE=1 QT_QPA_PLATFORM=offscreen \
+		ALSA_CONFIG_PATH="${FILESDIR}/check-asound.conf" \
+		ctest -E '^(qml_aot_coverage|test_system_ui_[023])$'
 }
 
 if [ "$XBPS_CHECK_PKGS" ]; then

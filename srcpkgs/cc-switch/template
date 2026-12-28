@@ -1,6 +1,6 @@
 # Template file for 'cc-switch'
 pkgname=cc-switch
-version=4.0.63
+version=4.0.64
 revision=1
 archs="x86_64* aarch64*"
 build_helper="rust"
@@ -12,7 +12,7 @@ maintainer="zenobit <zen@osowoso.org>"
 license="MIT"
 homepage="https://github.com/farion1231/cc-switch"
 distfiles="https://github.com/farion1231/cc-switch/archive/refs/tags/v${version}.tar.gz"
-checksum=bd9bfa73c7e7995b24937b7be2d09d1d784f730f79fb738d3509f3fdf8d7acf9
+checksum=839b5d7668f4e1e88cb98c0750d4f0dc6727525f2dab366be2e942a46afc3994
 
 _setup_env() {
 	if [ -n "$CROSS_BUILD" ]; then
@@ -52,10 +52,9 @@ do_check() {
 }
 
 do_install() {
-	for size in 32 64 128; do
-		vmkdir usr/share/icons/hicolor/${size}x${size}/apps
-		vinstall src-tauri/icons/${size}x${size}.png 644 usr/share/icons/hicolor/${size}x${size}/apps com.ccswitch.desktop.png
-	done
+	vinstall src-tauri/icons/32x32.png 644 usr/share/icons/hicolor/32x32/apps com.ccswitch.desktop.png
+	vinstall src-tauri/icons/128x128.png 644 usr/share/icons/hicolor/128x128/apps com.ccswitch.desktop.png
+	vinstall src-tauri/icons/128x128@2x.png 644 usr/share/icons/hicolor/256x256/apps com.ccswitch.desktop.png
 	vmkdir usr/share/applications
 	vinstall flatpak/com.ccswitch.desktop.desktop 644 usr/share/applications com.ccswitch.desktop.desktop
 

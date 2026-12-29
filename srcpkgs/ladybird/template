@@ -1,6 +1,6 @@
 # Template file for 'ladybird'
 pkgname=ladybird
-version=2026.52.0
+version=2026.52.1
 revision=1
 archs="x86_64* aarch64*"
 build_style=cmake
@@ -38,7 +38,7 @@ distfiles="https://github.com/LadybirdBrowser/ladybird/archive/refs/tags/${versi
  https://chromium.googlesource.com/chromium/src/+/${_hsts_commit}/net/http/transport_security_state_static.json?format=TEXT>transport_security_state_static.json.base64
  https://raw.githubusercontent.com/googlefonts/noto-emoji/${_noto_emoji_commit}/fonts/Noto-COLRv1.ttf
  https://raw.githubusercontent.com/googlefonts/noto-emoji/${_noto_emoji_commit}/fonts/LICENSE>noto-emoji-LICENSE"
-checksum="acc29fe79d86ec21d0ad8276922c2c4b9f31f68ed26ac54404d488653ac87be8
+checksum="5dfa401c1580aa78067e1053b3afd733d04cbda436c800756d279b141de702b6
  db3ee51752d716118e3ff1109c7920a32dfc29bd414112e8d18ff6280e608c1c
  ef67fe36911e699e63594b83ee70bd621203e872dd8b3cceb60b4857bfa51265
  0ae57fe58645638523ba35f388d93739d292539a9acb84df5700c81b1e1a28d2
@@ -53,6 +53,10 @@ CXXFLAGS+=" -g1"
 nocross="Uses native Rust and graphics dependencies"
 # The Lagom shared libraries are internal to the browser and its helpers.
 noshlibprovides=yes
+
+case "$XBPS_TARGET_MACHINE" in
+	aarch64*) disable_parallel_check=yes ;;
+esac
 
 if [ "$XBPS_CHECK_PKGS" ] && [ -z "$CROSS_BUILD" ]; then
 	configure_args+=" -DBUILD_TESTING=ON"
@@ -73,17 +77,16 @@ post_extract() {
 }
 
 pre_configure() {
-	# Prime the cache with the same dependency graph used by offline license generation.
-	cargo metadata --format-version 1 --locked --all-features \
-		--filter-platform "$RUST_TARGET" >/dev/null
 	configure_args+=" -DLLVM_LIBC_INCLUDE_DIR=${wrksrc} -DLADYBIRD_CACHE_DIR=${wrksrc}/caches"
 }
 
+pre_build() {
+	# The offline license generator needs every locked crate for this target.
+	cargo metadata --format-version 1 --locked --all-features \
+		--filter-platform "$RUST_TARGET" >/dev/null
+}
+
 do_check() {
-	# Test crash reports, not the runner's piped kernel core dumps.
-	case "$XBPS_TARGET_MACHINE" in
-		aarch64*) local -x LADYBIRD_TEST_NO_COREDUMPS=1 ;;
-	esac
 	# AT-SPI/Orca integration needs a live desktop and accessibility bus.
 	# On Linux/aarch64 two session-history tests are racy: TestViewSource's
 	# view_source_of_source_page trips "VERIFY(active_document()->is_initial_about_blank())"

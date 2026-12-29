@@ -31,10 +31,10 @@
     },
     "OpenShell": {
       "type": "git",
-      "repo": "https://github.com/NVIDIA/OpenShell.git",
+      "repo": "https://github.com/ai-openshell/OpenShell.git",
       "version_tag": "v{version}",
       "source_template": "srcpkgs/OpenShell/template",
-      "source_url": "https://github.com/NVIDIA/OpenShell/archive/refs/tags/v${version}.tar.gz"
+      "source_url": "https://github.com/ai-openshell/OpenShell/archive/refs/tags/v${version}.tar.gz"
     },
     "Trilium": {
       "type": "git",

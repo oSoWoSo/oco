@@ -1,6 +1,6 @@
 # Template file for 'OpenShell'
 pkgname=OpenShell
-version=0.1.12
+version=0.1.14
 revision=1
 build_style=cargo
 # sqlite-devel on host: sqlx-macros is a proc-macro loaded by rustc on the
@@ -11,9 +11,9 @@ checkdepends="git e2fsprogs tar"
 short_desc="OpenShell is the safe, private runtime for autonomous AI agents"
 maintainer="zenobit <zen@osowoso.org>"
 license="Apache-2.0"
-homepage="https://github.com/NVIDIA/OpenShell"
-distfiles="https://github.com/NVIDIA/OpenShell/archive/refs/tags/v${version}.tar.gz"
-checksum=9087c1a6254be8c063eb01352c2d690d4568051169d65cbcf455230a8a662ad2
+homepage="https://github.com/ai-openshell/OpenShell"
+distfiles="https://github.com/ai-openshell/OpenShell/archive/refs/tags/v${version}.tar.gz"
+checksum=75253a0e2318a93ed5ca606b3d62ffc5f74c1ba05850284f37abcf450629029a
 
 # Tests need seccomp/DBus/container runtimes; musl test code doesn't compile
 # (upstream libc::ioctl/msghdr type mismatch); prover z3 tests flaky in xbps-src
@@ -41,11 +41,11 @@ fix_host_cflags() {
 	fi
 }
 
+# The optional VM driver now lives in ai-openshell/desktop.
 do_build() {
 	fix_host_cflags
 	cargo build --release --target "${RUST_TARGET}" -p openshell-gateway --no-default-features --features defaults-without-telemetry
 	cargo build --release --target "${RUST_TARGET}" -p openshell-sandbox
-	cargo build --release --target "${RUST_TARGET}" -p openshell-driver-vm --no-default-features --features defaults-without-telemetry
 }
 
 pre_check() {
@@ -58,5 +58,4 @@ do_install() {
 	local -a _args=(install --target "${RUST_TARGET}" --root "${DESTDIR}/usr" --offline --locked)
 	cargo "${_args[@]}" --path crates/openshell-gateway --no-default-features --features defaults-without-telemetry
 	cargo "${_args[@]}" --path crates/openshell-sandbox
-	cargo "${_args[@]}" --path crates/openshell-driver-vm --no-default-features --features defaults-without-telemetry
 }

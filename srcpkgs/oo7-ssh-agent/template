@@ -1,0 +1,16 @@
+# Template file for 'oo7-ssh-agent'
+pkgname=oo7-ssh-agent
+version=0.1.0
+revision=1
+_commit=bf2c605c288ad36c3c3d328828b175703c8e2e78
+build_style=cargo
+short_desc="SSH agent that keeps its keys in the Secret Service through oo7"
+maintainer="Coolllyn <leanhduc673@gmail.com>"
+license="MIT"
+homepage="https://github.com/kronberger-droid/oo7-ssh-agent"
+distfiles="https://github.com/kronberger-droid/oo7-ssh-agent/archive/${_commit}.tar.gz"
+checksum="ee600b9753b1105d512471dd6e34c7a1ba34cf4aed2e41930cf3b7cea39dade9"
+
+post_install() {
+	vlicense LICENSE
+}

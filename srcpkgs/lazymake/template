@@ -1,6 +1,6 @@
 # Template file for 'lazymake'
 pkgname=lazymake
-version=0.5.0
+version=0.6.0
 revision=1
 build_style=go
 go_import_path=github.com/rshelekhov/lazymake
@@ -10,7 +10,7 @@ license="MIT"
 homepage="https://github.com/rshelekhov/lazymake"
 #changelog=""
 distfiles="https://github.com/rshelekhov/lazymake/archive/refs/tags/v${version}.tar.gz"
-checksum=b141ede0499a7ec41c21782d41ebc08a87a95074e9c8c8efc7007d2ebf5e8f9e
+checksum=485d3ec8d1cbe0804615e1df706ca2e31ba0866642e1b02d9e4b9a12faac569f
 
 do_build() {
 	go build -o lazymake cmd/lazymake/main.go

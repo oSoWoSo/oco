@@ -45,6 +45,10 @@ int main(void)
 		fputs("Missing libopus encoder\n", stderr);
 		return 1;
 	}
+	if (!avcodec_find_encoder(AV_CODEC_ID_VP8)) {
+		fputs("Missing VP8 encoder\n", stderr);
+		return 1;
+	}
 	if (avcodec_version() != LIBAVCODEC_VERSION_INT ||
 	    avutil_version() != LIBAVUTIL_VERSION_INT ||
 	    swresample_version() != LIBSWRESAMPLE_VERSION_INT) {

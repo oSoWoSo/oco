@@ -1,6 +1,6 @@
 # Template file for 'dux-calendar'
 pkgname=dux-calendar
-version=2.2.1
+version=2.2.2
 revision=1
 build_style=go
 build_helper=qemu
@@ -15,7 +15,7 @@ license="MIT"
 homepage="https://github.com/duxlabs-dev/dux-calendar"
 changelog="https://github.com/duxlabs-dev/dux-calendar/releases"
 distfiles="https://github.com/duxlabs-dev/dux-calendar/archive/refs/tags/v${version}.tar.gz"
-checksum=f0d9fda1ff003cd8f01d041a1a46263f6bf73f5b43fe32afd379fb0d82056e41
+checksum=df34e62d4f7636d43c9cbfbb6dd1a9c0778761996b281d782d0040df4d695ea1
 replaces="dankcalendar>=0"
 
 post_install() {

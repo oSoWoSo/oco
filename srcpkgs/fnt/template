@@ -1,6 +1,6 @@
 # Template file for 'fnt'
 pkgname=fnt
-version=1.9.2
+version=2.0
 revision=1
 build_style=gnu-makefile
 make_install_args="ZCOMPDIR=/usr/share/zsh/site-functions"
@@ -10,7 +10,7 @@ maintainer="zenobit <zen@osowoso.org>"
 license="MIT"
 homepage="https://github.com/alexmyczko/fnt"
 distfiles="https://github.com/alexmyczko/fnt/archive/refs/tags/${version}.tar.gz"
-checksum=a3c4c17bb891d773dbf6cccb9479d8d436bb83d4c3d57d7e333a8db8cb9f11b4
+checksum=8ae88d99ae33ca3bb5066bcc6787b6305e40a136b7816c6797d1749b0369befc
 
 post_install() {
 	vlicense LICENSE

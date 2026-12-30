@@ -1,6 +1,6 @@
 # Template file for 'dux-greeter'
 pkgname=dux-greeter
-version=2.2.1
+version=2.2.2
 revision=1
 build_wrksrc="core"
 build_style=go
@@ -16,7 +16,7 @@ license="MIT"
 homepage="https://github.com/duxlabs-dev/dux-greeter"
 changelog="https://github.com/duxlabs-dev/dux-greeter/releases"
 distfiles="https://github.com/duxlabs-dev/dux-greeter/archive/refs/tags/v${version}.tar.gz"
-checksum=72cc539b38c8e8cf010c0cd83325f48c58b0b2576d64f46a910f7ab0a49ae115
+checksum=46d722ae2149639fe5e6c79f956ab01c393c1fc2c40375f1a0ebe8c03f20680e
 
 conflicts="dux-greeter-git"
 replaces="dms-greeter>=0"

@@ -1,0 +1,38 @@
+--- a/tests/test_system_ui.cpp
++++ b/tests/test_system_ui.cpp
+@@ -737,6 +737,8 @@
+         using Zalos::Core::Media::VoicePlayback;
+         using Zalos::Core::Media::ZMediaPlayer;
+         if (!Zalos::Core::Platform::MultimediaSupport::available()) QSKIP("FFmpeg backend is not available");
++        Zalos::Core::Media::Audio::setNullBackendForTesting(true);
++        const auto restoreNullAudio = qScopeGuard([] { Zalos::Core::Media::Audio::setNullBackendForTesting(false); });
+         const QString first = QUrl::fromLocalFile(SoundEngine::renderToFile(QStringLiteral("classic"))).toString();
+         const QString second = QUrl::fromLocalFile(SoundEngine::renderToFile(QStringLiteral("pop"))).toString();
+         VoicePlayback voice;
+@@ -772,6 +774,8 @@
+ 
+     void testVoicePlayerPausesSeeksAndResumes() {
+         if (!Zalos::Core::Platform::MultimediaSupport::available()) QSKIP("Qt Multimedia backend is not available");
++        Zalos::Core::Media::Audio::setNullBackendForTesting(true);
++        const auto restoreNullAudio = qScopeGuard([] { Zalos::Core::Media::Audio::setNullBackendForTesting(false); });
+         using Zalos::Core::Media::VoicePlayback;
+         const QString clip = QUrl::fromLocalFile(SoundEngine::renderToFile(QStringLiteral("classic"))).toString();
+         const QString id = QStringLiteral("v1");
+@@ -869,6 +873,8 @@
+     void testPausedPlayerSleepsAndResumesInPlace() {
+         if (!Zalos::Core::Platform::MultimediaSupport::available()) QSKIP("Qt Multimedia backend is not available");
+         using Zalos::Core::Media::ZMediaPlayer;
++        if (Zalos::Core::Media::Audio::listPlaybackDevices().isEmpty())
++            QSKIP("no audio device: real-time pacing unmeasurable");
+         Zalos::Core::Media::Audio::setNullBackendForTesting(true);
+         const auto restore = qScopeGuard([] { Zalos::Core::Media::Audio::setNullBackendForTesting(false); });
+         QTemporaryDir dir;
+@@ -943,6 +949,8 @@
+ 
+     void testVoicePlayerKeepsAutoplayAndFallback() {
+         if (!Zalos::Core::Platform::MultimediaSupport::available()) QSKIP("Qt Multimedia backend is not available");
++        Zalos::Core::Media::Audio::setNullBackendForTesting(true);
++        const auto restoreNullAudio = qScopeGuard([] { Zalos::Core::Media::Audio::setNullBackendForTesting(false); });
+         using Zalos::Core::Media::VoicePlayback;
+         const QString clip = QUrl::fromLocalFile(SoundEngine::renderToFile(QStringLiteral("pop"))).toString();
+         const QString missing = QUrl::fromLocalFile(QStringLiteral("/nonexistent/voice.aac")).toString();

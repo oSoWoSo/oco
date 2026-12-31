@@ -1,0 +1,11 @@
+--- a/tests/test_allocator.cpp
++++ b/tests/test_allocator.cpp
+@@ -110,6 +110,8 @@
+         for (void*& block : small) block = std::malloc(512);
+         void* big = std::malloc(4 * 1024 * 1024);
+         std::memset(big, 1, 4 * 1024 * 1024);
++        QVERIFY2(big != nullptr && static_cast<const volatile unsigned char*>(big)[4 * 1024 * 1024 - 1] == 1,
++                 "4 MiB block not written (GCC 14+ dead-store elimination)");
+         const QString during = blocks();
+         std::free(big);
+         for (void* block : small) std::free(block);

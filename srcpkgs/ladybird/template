@@ -26,7 +26,7 @@ makedepends="cpptrace-devel dbus-devel glib-devel linux-headers pulseaudio-devel
  libyuv-devel pipewire-devel"
 depends="ca-certificates skia-ladybird ffmpeg-ladybird libavcodec6 qt6-wayland-client
  virtual?font:monospace virtual?font:sans-serif virtual?font:serif"
-checkdepends="dejavu-fonts-ttf libavcodec6 liberation-fonts-ttf procps-ng python3-cryptography python3-yaml
+checkdepends="dejavu-fonts-ttf libavcodec6 liberation-fonts-ttf pipewire procps-ng python3-cryptography python3-yaml
  python3-requests python3-six"
 short_desc="Truly independent web browser"
 maintainer="zenobit <zen@osowoso.org>"

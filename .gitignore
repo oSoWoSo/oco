@@ -370,6 +370,7 @@
 !/srcpkgs/skia-ladybird-devel
 !/srcpkgs/sniffnet
 !/srcpkgs/spotatui
+!/srcpkgs/standalone-socket-activate
 !/srcpkgs/surfer-cli
 !/srcpkgs/surfer-server
 !/srcpkgs/surge-xt

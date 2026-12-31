@@ -1,0 +1,14 @@
+# Template file for 'standalone-socket-activate'
+pkgname=standalone-socket-activate
+version=0.4
+revision=1
+build_style=gnu-makefile
+make_use_env=yes
+hostmakedepends="pandoc"
+checkdepends="openbsd-netcat python3"
+short_desc="Standalone systemd-style socket activation implementation"
+maintainer="Coolllyn <leanhduc673@gmail.com>"
+license="GPL-3.0-or-later"
+homepage="https://git.devuan.org/leepen/standalone-socket-activate"
+distfiles="https://git.devuan.org/leepen/standalone-socket-activate/archive/${version}.tar.gz"
+checksum="3066fcaa6b72436c4027e271f20d747efa38b08134a1565a79e0c55fab68d5f4"

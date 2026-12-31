@@ -92,7 +92,13 @@ do_check() {
 		ctest --test-dir "${cmake_builddir:-build}" \
 		--output-on-failure -j "$XBPS_MAKEJOBS" \
 		--repeat until-pass:2 \
-		-E '^LibWebAccessibilityBridgeLayer[12]$'
+		-E '^LibWebAccessibilityBridgeLayer[12]$' || {
+		# Capture the HDR rendering while the CI chroot still exists.
+		find "${cmake_builddir:-build}/Tests/LibWeb/test-web/test-dumps/results" \
+			-name '*image-high-dynamic-range-tone-mapped*.actual.png' \
+			-print -exec base64 {} \;
+		return 1
+	}
 }
 
 do_install() {

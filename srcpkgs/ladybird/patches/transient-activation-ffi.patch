@@ -1,0 +1,25 @@
+Rust 1.99 on x86_64 can return 0xff for the optimized pair of floating
+point comparisons in has_transient_activation(). Pass an explicit byte
+across the ABI so the navigation snapshot carries a canonical IPC bool.
+
+--- a/Libraries/LibWeb/Bindings/Rust/src/html/window.rs
++++ b/Libraries/LibWeb/Bindings/Rust/src/html/window.rs
+@@ -889,4 +889,4 @@
+ #[unsafe(no_mangle)]
+-pub extern "C" fn web_html_window_has_transient_activation(window: WindowRef) -> bool {
+-    window.has_transient_activation()
++pub extern "C" fn web_html_window_has_transient_activation(window: WindowRef) -> u8 {
++    u8::from(window.has_transient_activation())
+ }
+--- a/Libraries/LibWeb/HTML/Window.cpp
++++ b/Libraries/LibWeb/HTML/Window.cpp
+@@ -34,3 +34,3 @@
+ bool web_html_window_has_sticky_activation(GC::ForeignCell&);
+-bool web_html_window_has_transient_activation(GC::ForeignCell&);
++u8 web_html_window_has_transient_activation(GC::ForeignCell&);
+ bool web_html_window_has_history_action_activation(GC::ForeignCell&);
+@@ -126,3 +126,3 @@
+ {
+-    return web_html_window_has_transient_activation(state());
++    return web_html_window_has_transient_activation(state()) != 0;
+ }

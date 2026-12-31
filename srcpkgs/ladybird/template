@@ -1,6 +1,6 @@
 # Template file for 'ladybird'
 pkgname=ladybird
-version=2026.52.1
+version=2026.53.1
 revision=1
 archs="x86_64* aarch64*"
 build_style=cmake
@@ -9,8 +9,7 @@ configure_args="-DENABLE_INSTALL_HEADERS=OFF
  -DENABLE_NETWORK_DOWNLOADS=OFF -DLADYBIRD_ENABLE_UPDATE_CHECK=OFF
  -DLADYBIRD_VERSION=${version}
  -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DLAGOM_USE_LINKER=lld
- -DCMAKE_INSTALL_LIBDIR=lib/ladybird -DCURL_DIR=/usr/lib/cmake/curl-ladybird
- -Dmimalloc_DIR=/usr/lib/cmake/mimalloc-2.2"
+ -DCMAKE_INSTALL_LIBDIR=lib/ladybird -DCURL_DIR=/usr/lib/cmake/curl-ladybird"
 # Math headers pinned by upstream's llvm-libc vcpkg overlay.
 _llvm_libc_commit=e54169423e7ee5d8b41c2f1b6f7a59000c901ee0
 _hsts_commit=aa04f175415addb04bb78936b0d8b973fbd8ea61
@@ -19,7 +18,7 @@ _noto_emoji_commit=8998f5dd683424a73e2314a8c1f1e359c19e8742
 _noto_emoji_cache="caches/NotoEmoji/${_noto_emoji_commit}"
 hostmakedepends="cargo clang22 git glslang lld22 pkg-config python3"
 makedepends="cpptrace-devel dbus-devel glib-devel linux-headers pulseaudio-devel qt6-base-devel
- qt6-position-devel xcb-util-wm-devel libedit-devel mimalloc-ladybird-devel fast_float ffmpeg6-devel
+ qt6-position-devel xcb-util-wm-devel libedit-devel fast_float ffmpeg6-devel
  simdutf-devel zmij harfbuzz-devel libjpeg-turbo-devel libavif-devel libva-devel
  libwebp-devel wuffs ffmpeg-ladybird-devel libdrm-devel VulkanMemoryAllocator Vulkan-Headers
  vulkan-loader-devel fontconfig-devel curl-ladybird-devel icu-devel openssl-devel SDL3-devel
@@ -27,7 +26,7 @@ makedepends="cpptrace-devel dbus-devel glib-devel linux-headers pulseaudio-devel
  libyuv-devel pipewire-devel"
 depends="ca-certificates skia-ladybird ffmpeg-ladybird libavcodec6 qt6-wayland-client
  virtual?font:monospace virtual?font:sans-serif virtual?font:serif"
-checkdepends="dejavu-fonts-ttf libavcodec6 liberation-fonts-ttf procps-ng python3-cryptography python3-yaml
+checkdepends="dejavu-fonts-ttf libavcodec6 liberation-fonts-ttf pipewire procps-ng python3-cryptography python3-yaml
  python3-requests python3-six"
 short_desc="Truly independent web browser"
 maintainer="zenobit <zen@osowoso.org>"
@@ -38,7 +37,7 @@ distfiles="https://github.com/LadybirdBrowser/ladybird/archive/refs/tags/${versi
  https://chromium.googlesource.com/chromium/src/+/${_hsts_commit}/net/http/transport_security_state_static.json?format=TEXT>transport_security_state_static.json.base64
  https://raw.githubusercontent.com/googlefonts/noto-emoji/${_noto_emoji_commit}/fonts/Noto-COLRv1.ttf
  https://raw.githubusercontent.com/googlefonts/noto-emoji/${_noto_emoji_commit}/fonts/LICENSE>noto-emoji-LICENSE"
-checksum="5dfa401c1580aa78067e1053b3afd733d04cbda436c800756d279b141de702b6
+checksum="abf35b7d7df275f1fe485b6f02d2b32759296b95d196de3ee1054afd913b967d
  db3ee51752d716118e3ff1109c7920a32dfc29bd414112e8d18ff6280e608c1c
  ef67fe36911e699e63594b83ee70bd621203e872dd8b3cceb60b4857bfa51265
  0ae57fe58645638523ba35f388d93739d292539a9acb84df5700c81b1e1a28d2
@@ -87,12 +86,16 @@ pre_build() {
 }
 
 do_check() {
+	# Void libavif uses the built-in YUV converter instead of libyuv.
+	# Only the AVIF ramp differs. Recheck the reference when upstream changes it.
+	local reference=Tests/LibWeb/Screenshot/expected/image-high-dynamic-range-tone-mapped.png
+	if ! cmp -s "$FILESDIR/${reference##*/}" "$reference"; then
+		echo "c3a9017eef75c54f7b4c2c31255ccbf04d9a6fc9ee1176e0915c8467747dd978  $reference" | sha256sum -c - || return 1
+		cp "$FILESDIR/${reference##*/}" "$reference"
+	fi
+
 	# AT-SPI/Orca integration needs a live desktop and accessibility bus.
-	# On Linux/aarch64 two session-history tests are racy: TestViewSource's
-	# view_source_of_source_page trips "VERIFY(active_document()->is_initial_about_blank())"
-	# in Libraries/LibWeb/HTML/LocalNavigable.cpp:4306 and then hangs until LibTest's alarm
-	# kills the suite, and test-webdriver-session-history hits its own 120s timeout. Retry
-	# rather than disable: a race passes on the second attempt, a real failure still fails.
+	# Retry intermittent session-history timeouts on Linux/aarch64.
 	LADYBIRD_SOURCE_DIR="$wrksrc" QT_QPA_PLATFORM=offscreen \
 		ctest --test-dir "${cmake_builddir:-build}" \
 		--output-on-failure -j "$XBPS_MAKEJOBS" \

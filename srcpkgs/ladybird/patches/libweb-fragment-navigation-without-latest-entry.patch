@@ -1,0 +1,17 @@
+TestViewSource's view_source_of_source_page can change the fragment of an
+about:srcdoc document while its navigation is still committing. Let that
+document adopt the displayed entry just as initial about:blank does.
+
+--- a/Libraries/LibWeb/Bindings/Rust/src/html/navigable.rs
++++ b/Libraries/LibWeb/Bindings/Rust/src/html/navigable.rs
+@@ -1100,9 +1100,6 @@
+         //         So instead, we set its latest entry to the entry it's displayed by — as the URL and history update steps
+         //         would have. The update then runs as a same-document navigation — which fires popstate and hashchange.
+         if dom_bindings::document_latest_entry(cx, active_document().cell()).is_none() {
+-            assert!(dom_bindings::document_is_initial_about_blank(
+-                cx,
+-                active_document().cell()
+-            ));
++            // A view-source document can also navigate to a fragment before its first entry commits.
+             dom_bindings::set_document_latest_entry(cx, active_document().cell(), active_entry.clone());
+         }

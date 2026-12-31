@@ -1,0 +1,57 @@
+--- a/internal/procprio/oom_linux_test.go
++++ b/internal/procprio/oom_linux_test.go
+@@ -23,6 +23,22 @@
+ 	return readOOMScore(proc)
+ }
+ 
++func requireOOMScoreWrites(t *testing.T) {
++	t.Helper()
++	before, err := scoreOf(os.Getpid())
++	if err != nil {
++		t.Skipf("no oom_score_adj: %v", err)
++	}
++	self, err := os.OpenRoot("/proc/self")
++	if err != nil {
++		t.Skipf("no /proc/self: %v", err)
++	}
++	defer func() { _ = self.Close() }()
++	if err := writeOOMScore(self, before); err != nil {
++		t.Skipf("oom_score_adj cannot be written: %v", err)
++	}
++}
++
+ func protectTest(t *testing.T, logf func(string, ...any)) (own, child int) {
+ 	t.Helper()
+ 	before, err := scoreOf(os.Getpid())
+@@ -96,6 +112,7 @@
+ // shell, which makes the order certain. The daemon keeps its own value during
+ // the start and after it.
+ func TestABackgroundChildOfAFastShellHasTheHigherScore(t *testing.T) {
++	requireOOMScoreWrites(t)
+ 	own, child := protectTest(t, t.Logf)
+ 	cmd, left := leaveBehind(t, "sleep 60")
+ 	err := StartWith(cmd, func() error {
+@@ -117,6 +134,7 @@
+ // its pane. They keep their value. The list is a file of the test, and the
+ // cgroup that each process reports is the real one.
+ func TestTheUnitOfTheDaemonGivesOnlyWhatLeftAPane(t *testing.T) {
++	requireOOMScoreWrites(t)
+ 	own, child := protectTest(t, t.Logf)
+ 	sh, err := exec.LookPath("sh")
+ 	if err != nil {
+@@ -196,6 +214,7 @@
+ // the daemon opens it. The parent, the session, the group and the cgroup of that
+ // process are not the ones of the pane, so it keeps its value.
+ func TestAReusedNumberIsNotHit(t *testing.T) {
++	requireOOMScoreWrites(t)
+ 	own, child := protectTest(t, t.Logf)
+ 	cmd := exec.Command("sleep", "60")
+ 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+@@ -215,6 +234,7 @@
+ // value after the daemon read the list of the group. The write of the value of
+ // the second process, which is in that list, is the moment that starts it.
+ func TestRaiseFindsAProcessBornWhileItLooks(t *testing.T) {
++	requireOOMScoreWrites(t)
+ 	_, child := protectTest(t, t.Logf)
+ 	program := func(group int) int {
+ 		cmd := exec.Command("sleep", "60")

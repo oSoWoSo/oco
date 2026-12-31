@@ -1,0 +1,3 @@
+# Options passed to the tuios SSH server.
+# See `tuios ssh --help` for available flags.
+OPTS=

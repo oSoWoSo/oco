@@ -1,0 +1,3 @@
+# Options passed to the tuios daemon.
+# See `tuios daemon --help` for available flags.
+OPTS=

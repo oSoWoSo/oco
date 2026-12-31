@@ -1,0 +1,13 @@
+--- a/internal/session/access_lock_unix_test.go
++++ b/internal/session/access_lock_unix_test.go
+@@ -246,6 +246,10 @@
+ 	if err != nil || info.Mode().Perm()&0o600 != 0o600 || os.Geteuid() == 0 {
+ 		t.Skip("no such file here")
+ 	}
++	if f, err := os.OpenFile(path, os.O_WRONLY, 0); err == nil {
++		_ = f.Close()
++		t.Skip("the file is writable")
++	}
+ 	for _, unlock := range []bool{false, true} {
+ 		if data, doubt, err := readSaved(path, unlock); err != nil || len(data) == 0 || !doubt {
+ 			t.Errorf("unlock %v: %d bytes, doubt %v, %v", unlock, len(data), doubt, err)

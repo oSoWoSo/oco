@@ -14,6 +14,14 @@ configuration and sessions are separate from your interactive user's data.
 Configure providers for this account and grant it access only to the projects
 it needs. OPENCODE_DIRECTORY selects its working directory.
 
+OpenCode Web UI
+===============
+Install opencode2-web only if you want the browser UI. The OpenCode server
+serves the installed bundle automatically. Run `opencode serve` and open
+its URL in your browser, or use the URL of the running service. The CLI,
+native desktop and server API do not require opencode2-web.
+OPENCODE_WEB_DIR can select a different bundle.
+
 OpenCode desktop
 ================
 Install opencode2-desktop and launch OpenCode from your application menu or

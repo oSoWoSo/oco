@@ -1,8 +1,8 @@
 # Template file for 'opencode2'
 pkgname=opencode2
-version=2.6.7
+version=2.7.0
 revision=1
-_commit=a224ee6e2b793f63aec5e52a31f3a96ae7349a738
+_commit=0bca64a044e2313bc4120aabb9b7eef995dcee1c
 archs="x86_64 aarch64"
 hostmakedepends="bun nodejs python3 git curl tar pkgconf xz
  rust-wasm-toolchain-bin zig"
@@ -16,7 +16,8 @@ maintainer="zenobit <zen@osowoso.org>"
 license="MIT"
 homepage="https://github.com/anomalyco/opencode"
 distfiles="https://github.com/anomalyco/opencode/archive/refs/tags/v${version}.tar.gz"
-checksum=9a8b45ef1992a4897a4551d725ed1a46b93970263c3b51a1a0b209c3cc8023c4
+checksum="80e40681572056ebcd9e2edd1b28723935b49781c58af0b6734e77730503e344
+ "
 nostrip_files="/usr/bin/opencode"
 nopie_files="/usr/bin/opencode"
 noshlibprovides=yes

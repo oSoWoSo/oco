@@ -2,17 +2,23 @@ Resolve the Browser UI extension fixtures from the configured source directory.
 ccache maps the absolute compiler input path to a path relative to the build
 directory, so __FILE__ no longer points at the source tree when the test runs
 with Tests/UI/Qt as its working directory. Use the same LADYBIRD_SOURCE_DIR
-compile definition for packed.xpi and both unpacked extensions.
+compile definition for packed.xpi, the unpacked extensions and the manifest.
 
 --- a/Tests/UI/Qt/TestBrowserUI.cpp
 +++ b/Tests/UI/Qt/TestBrowserUI.cpp
-@@ -68,16 +68,16 @@
+@@ -105,25 +105,25 @@
  
  ErrorOr<int> ladybird_main(Main::Arguments arguments)
  {
 -    auto extension_path = ak_string_from_qstring(QFileInfo(__FILE__).dir().absoluteFilePath("Extensions/slow-popup"));
+-    auto dialog_path = ak_string_from_qstring(QFileInfo(__FILE__).dir().absoluteFilePath("Extensions/dialog-popup"));
+-    auto large_popup_path = ak_string_from_qstring(QFileInfo(__FILE__).dir().absoluteFilePath("Extensions/large-popup"));
+-    auto new_tab_path = ak_string_from_qstring(QFileInfo(__FILE__).dir().absoluteFilePath("Extensions/new-tab"));
 -    auto commands_path = ak_string_from_qstring(QFileInfo(__FILE__).dir().absoluteFilePath("Extensions/shortcuts"));
 +    constexpr auto extension_path = LADYBIRD_SOURCE_DIR "/Tests/UI/Qt/Extensions/slow-popup"sv;
++    constexpr auto dialog_path = LADYBIRD_SOURCE_DIR "/Tests/UI/Qt/Extensions/dialog-popup"sv;
++    constexpr auto large_popup_path = LADYBIRD_SOURCE_DIR "/Tests/UI/Qt/Extensions/large-popup"sv;
++    constexpr auto new_tab_path = LADYBIRD_SOURCE_DIR "/Tests/UI/Qt/Extensions/new-tab"sv;
 +    constexpr auto commands_path = LADYBIRD_SOURCE_DIR "/Tests/UI/Qt/Extensions/shortcuts"sv;
      // The first "--" is the value of an option. Only the second separates the URLs from the options.
      Array argument_strings {
@@ -24,10 +30,19 @@ compile definition for packed.xpi and both unpacked extensions.
          "--load-extension"sv,
 -        commands_path.bytes_as_string_view(),
 +        commands_path,
+         "--load-extension"sv,
+-        dialog_path.bytes_as_string_view(),
++        dialog_path,
+         "--load-extension"sv,
+-        large_popup_path.bytes_as_string_view(),
++        large_popup_path,
+         "--load-extension"sv,
+-        new_tab_path.bytes_as_string_view(),
++        new_tab_path,
          "--screenshot-path"sv,
          "--"sv,
          "--"sv,
-@@ -622,7 +622,7 @@
+@@ -1486,7 +1486,7 @@
      constexpr auto allow_unsigned = WebView::ConfigVariableID::AllowUnsignedExtensions;
      EXPECT(!settings.config_variable_as_bool(allow_unsigned));
  
@@ -36,13 +51,22 @@ compile definition for packed.xpi and both unpacked extensions.
      VERIFY(QFileInfo::exists(path));
      auto ask_to_install = [&] {
          HubConnection::the().async_install_extension_from_file(ak_byte_string_from_qstring(path));
+@@ -2277,7 +2277,7 @@
+     VERIFY(popover->geometry() != popup_geometry);
+     // QFileDialog::selectFile() leaves the file name alone while its field has focus.
+     picker->setFocus();
+-    picker->selectFile(QFileInfo(__FILE__).dir().absoluteFilePath("Extensions/slow-popup/manifest.json"));
++    picker->selectFile(QStringLiteral(LADYBIRD_SOURCE_DIR "/Tests/UI/Qt/Extensions/slow-popup/manifest.json"));
+     VERIFY(!picker->selectedFiles().isEmpty());
+     static_cast<QDialog&>(*picker).accept();
+     EXPECT(popover && popover->geometry() == popup_geometry);
 --- a/Tests/UI/Qt/CMakeLists.txt
 +++ b/Tests/UI/Qt/CMakeLists.txt
-@@ -123,6 +123,7 @@
+@@ -128,6 +128,7 @@
                  target_compile_definitions(${target} PRIVATE LADYBIRD_BINARY_PATH="$<TARGET_FILE_DIR:ladybird>")
              endif()
          endforeach()
 +        target_compile_definitions(TestBrowserUI PRIVATE LADYBIRD_SOURCE_DIR="${LADYBIRD_SOURCE_DIR}")
  
-         add_test(NAME TestBrowserWithoutLocationSource COMMAND TestBrowserPermissions initial_geolocation_permission)
-         set_tests_properties(TestBrowserWithoutLocationSource PROPERTIES ENVIRONMENT "LADYBIRD_TEST_NO_LOCATION_SOURCE=1")
+         if (APPLE)
+             target_sources(TestBrowserUI PRIVATE TestVerticalTextCursorMac.mm)

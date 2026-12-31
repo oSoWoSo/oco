@@ -1,6 +1,6 @@
 # Template file for 'ladybird'
 pkgname=ladybird
-version=2026.52.1
+version=2026.53.1
 revision=1
 archs="x86_64* aarch64*"
 build_style=cmake
@@ -38,7 +38,7 @@ distfiles="https://github.com/LadybirdBrowser/ladybird/archive/refs/tags/${versi
  https://chromium.googlesource.com/chromium/src/+/${_hsts_commit}/net/http/transport_security_state_static.json?format=TEXT>transport_security_state_static.json.base64
  https://raw.githubusercontent.com/googlefonts/noto-emoji/${_noto_emoji_commit}/fonts/Noto-COLRv1.ttf
  https://raw.githubusercontent.com/googlefonts/noto-emoji/${_noto_emoji_commit}/fonts/LICENSE>noto-emoji-LICENSE"
-checksum="5dfa401c1580aa78067e1053b3afd733d04cbda436c800756d279b141de702b6
+checksum="abf35b7d7df275f1fe485b6f02d2b32759296b95d196de3ee1054afd913b967d
  db3ee51752d716118e3ff1109c7920a32dfc29bd414112e8d18ff6280e608c1c
  ef67fe36911e699e63594b83ee70bd621203e872dd8b3cceb60b4857bfa51265
  0ae57fe58645638523ba35f388d93739d292539a9acb84df5700c81b1e1a28d2

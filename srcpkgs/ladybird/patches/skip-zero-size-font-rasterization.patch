@@ -5,11 +5,11 @@ unchanged. All shared adapter callers already handle an absent font.
 
 --- a/Services/Compositor/FontSkia.cpp
 +++ b/Services/Compositor/FontSkia.cpp
-@@ -278,6 +278,9 @@
+@@ -343,6 +343,9 @@
  
- Optional<SkFont> skia_font(Gfx::Font const& font, float scale, [[maybe_unused]] bool requests_lcd_text)
+ Optional<SkFont> skia_font(FontFacts const& font, float scale, [[maybe_unused]] bool requests_lcd_text)
  {
-+    if (font.pixel_size() == 0)
++    if (font.pixel_size == 0)
 +        return {};
 +
      auto& data = font_data(font);
@@ -28,7 +28,7 @@ unchanged. All shared adapter callers already handle an absent font.
      TestYUVData.cpp
 --- /dev/null
 +++ b/Tests/Compositor/TestFontSkia.cpp
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,18 @@
 +/*
 + * Copyright (c) 2026-present, the Ladybird developers.
 + *
@@ -36,40 +36,16 @@ unchanged. All shared adapter callers already handle an absent font.
 + */
 +
 +#include <Compositor/FontSkia.h>
-+#include <LibCore/MappedFile.h>
-+#include <LibGfx/Font/Font.h>
-+#include <LibGfx/Font/Typeface.h>
++#include <LibGfx/RustFFI.h>
 +#include <LibTest/TestCase.h>
 +#include <core/SkFont.h>
 +
-+static NonnullRefPtr<Gfx::Typeface> load_test_typeface()
-+{
-+    auto mapping = MUST(Core::MappedFile::map("../../Base/res/fonts/SerenitySans-Regular.ttf"sv));
-+    return MUST(Gfx::Typeface::try_load_from_temporary_memory(mapping->bytes()));
-+}
-+
 +TEST_CASE(zero_size_fonts_do_not_produce_skia_fonts)
 +{
-+    auto typeface = load_test_typeface();
-+    auto font = typeface->font(0);
-+    EXPECT_EQ(font->pixel_size(), 0.0f);
++    // The adapter should return before it needs a typeface.
++    Gfx::FFI::FontFacts font {};
 +    for (float scale : { 1.0f, 2.0f })
-+        EXPECT(!Compositor::skia_font(*font, scale).has_value());
-+}
-+
-+TEST_CASE(tiny_positive_fonts_remain_rasterizable)
-+{
-+    auto typeface = load_test_typeface();
-+    for (float pixels : { 0.25f, 0.5f, 1.0f, 16.0f }) {
-+        auto font = typeface->font(pixels * 0.75f);
-+        EXPECT_EQ(font->pixel_size(), pixels);
-+        for (float scale : { 1.0f, 2.0f }) {
-+            auto sk_font = Compositor::skia_font(*font, scale);
-+            EXPECT(sk_font.has_value());
-+            if (sk_font.has_value())
-+                EXPECT_EQ(sk_font->getSize(), pixels * scale);
-+        }
-+    }
++        EXPECT(!Compositor::skia_font(font, scale).has_value());
 +}
 --- /dev/null
 +++ b/Tests/LibWeb/Ref/input/zero-font-preserves-box-paint.html

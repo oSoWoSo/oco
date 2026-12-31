@@ -10,7 +10,7 @@ unchanged; do not alter baselines, tolerances or distribution FreeType.
  #if defined(USE_FONTCONFIG)
      if (s_use_test_font_rendering) {
 +        // Keep native instructions without FreeType's version-dependent auto-hinter fallback.
-+        auto const is_raster_fixture_font = font.family().is_one_of("SerenitySans"sv, "Roboto Flex"sv);
++        auto const is_raster_fixture_font = font.typeface->family.is_one_of("SerenitySans"sv, "Roboto Flex"sv);
          sk_font.setHinting(SkFontHinting::kNormal);
 +        sk_font.setNativeHinting(is_raster_fixture_font);
      } else {

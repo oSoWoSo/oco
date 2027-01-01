@@ -1,0 +1,23 @@
+# Template file for 'oco-webdav-replace-canary'
+pkgname=oco-webdav-replace-canary
+version=0.1.20270101
+revision=1
+archs="x86_64"
+build_style=configure
+short_desc="Temporary package for WebDAV replacement testing"
+maintainer="zenobit <zen@osowoso.org>"
+license="Public Domain"
+homepage="https://repo.osowoso.org"
+make_check=no # no upstream tests; publication fixture only
+
+do_configure() {
+	:
+}
+
+do_build() {
+	:
+}
+
+do_install() {
+	vinstall "${FILESDIR}/payload" 0644 "usr/share/${pkgname}/payload"
+}

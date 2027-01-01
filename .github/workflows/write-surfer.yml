@@ -16,6 +16,11 @@ on:
         required: false
         type: boolean
         default: false
+      validate_purges:
+        description: Protect packages still present on the destination branch from automatic removal
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   actions: read
@@ -86,7 +91,9 @@ jobs:
           PURGES: ${{ steps.request.outputs.purge_packages }}
           AUTO_DETECT_PURGE: ${{ steps.request.outputs.auto_detect_purge }}
           SKIP_PRUNE: ${{ inputs.skip_prune }}
+          VALIDATE_PURGES: ${{ inputs.validate_purges }}
           DESTINATION: ${{ inputs.destination }}
+          SURF_PACKAGE_TRANSPORT: ${{ (inputs.destination == 'testing' && vars.OCO_TESTING_PACKAGE_TRANSPORT) || (inputs.destination == 'production' && vars.OCO_PRODUCTION_PACKAGE_TRANSPORT) || '' }}
           PRIV_KEY: ${{ secrets.PRIV_KEY }}
           SURFER_USER: ${{ secrets.SURFER_USER }}
           SURFER_TOKEN: ${{ secrets.SURFER_TOKEN }}

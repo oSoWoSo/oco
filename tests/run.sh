@@ -66,6 +66,14 @@ eval "$(awk '
 	/^delete_remote\(\)/   {p=1}
 	/^upload_file\(\)/   {p=1}
 	/^surf_api_path\(\)/ {p=1}
+	/^package_transport_init\(\)/ {p=1}
+	/^package_list\(\)/ {p=1}
+	/^_package_get_surfer\(\)/ {p=1}
+	/^package_get\(\)/ {p=1}
+	/^_package_fetch_repodata_webdav\(\)/ {p=1}
+	/^package_fetch_repodata\(\)/ {p=1}
+	/^package_put\(\)/ {p=1}
+	/^package_delete\(\)/ {p=1}
 	/^prune_orphans\(\)/ {p=1}
 	/^delete_orphan_files\(\)/ {p=1}
 	/^read_template_fields/{p=1}
@@ -380,10 +388,11 @@ eval "$(awk '
 	p && /^}$/           {p=0}
 ' "$SCRIPT_DIR/ocoman")"
 
-# Record the paths handed to delete_remote instead of touching a transport, so
-# the assertion is about the LIST ocoman builds, not about a particular client.
+# Record the paths handed to package_delete instead of touching a transport,
+# so the assertion is about the LIST ocoman builds, not about a particular
+# client.
 _DELETED=$(mktemp)
-delete_remote() { printf '%s\n' "$1" >>"$_DELETED"; }
+package_delete() { printf '%s\n' "$1" >>"$_DELETED"; }
 _SCRIPT_DIR_BACKUP="$SCRIPT_DIR"
 SCRIPT_DIR="$PWD"
 SRCPKGS=srcpkgs ARCH=x86_64
@@ -440,10 +449,11 @@ rm -f "$_orphans" "$_empty_orphans" "$_DELETED"
 rm -rf srcpkgs
 SCRIPT_DIR="$_SCRIPT_DIR_BACKUP"
 
-# Drop the stub: the real delete_remote (surfer del) is what the CLI section
-# below exercises through the fake surfer, so it has to be back in place.
+# Drop the stub: the real package_delete (surfer del via delete_remote for
+# this REST section) has to be back in place. The CLI section below exercises
+# it through the fake surfer with the explicit surfer transport selected.
 eval "$(awk '
-	/^delete_remote\(\)/ {p=1}
+	/^package_delete\(\)/ {p=1}
 	p {print}
 	p && /^}$/           {p=0}
 ' "$SCRIPT_DIR/ocoman")"
@@ -461,7 +471,7 @@ it 'new packages are copied with an architecture filter'
 assert_eq "$(printf '%s' "$_DOUPLOAD" | grep -c 'cp "${_builddir}"/\*\."${ARCH}"\.xbps ')" '1'
 
 it 'xbps-rindex only indexes this architecture'
-assert_eq "$(printf '%s' "$_DOUPLOAD" | grep -c 'xbps-rindex -a \./\*\."${ARCH}"\.xbps')" '3'
+assert_eq "$(printf '%s' "$_DOUPLOAD" | grep -c 'xbps-rindex -a \./\*\."${ARCH}"\.xbps')" '2'
 
 it 'both upload loops filter on the architecture'
 # Packages and signatures go up in one pass, so the globs share a line.
@@ -470,10 +480,6 @@ assert_eq "$(printf '%s' "$_DOUPLOAD" | grep -c 'for _file in \./\*-repodata')" 
 
 it 'no unfiltered package glob survives anywhere in do_upload'
 assert_eq "$(printf '%s' "$_DOUPLOAD" | grep -cE '\./\*\.xbps|"\$\{_builddir\}"/\*\.xbps')" '0'
-
-it 'SURF_PURGE_PACKAGES merges explicit names into the strip list'
-assert_eq "$(printf '%s' "$_DOUPLOAD" | grep -c 'if \[ -n "\$SURF_PURGE_PACKAGES" \]')" '1'
-assert_eq "$(printf '%s' "$_DOUPLOAD" | grep -c "grep -qx \"\\\$_p\" \"\\\${PWD}/orphans.txt\"")" '1'
 
 it 'packages are uploaded before the index'
 _pkg_line=$(printf '%s' "$_DOUPLOAD" | grep -n '==> Uploading packages' | cut -d: -f1)
@@ -485,7 +491,7 @@ else
 fi
 
 it 'old package versions are deleted only after index upload'
-_idx_upload_line=$(printf '%s' "$_DOUPLOAD" | grep -n 'upload_file "$_file" "${_arch_dir}"' | tail -n1 | cut -d: -f1)
+_idx_upload_line=$(printf '%s' "$_DOUPLOAD" | grep -n 'package_put "$_file" "${_arch_dir}"' | tail -n1 | cut -d: -f1)
 _old_delete_line=$(printf '%s' "$_DOUPLOAD" | grep -n 'gc_old_versions' | head -n1 | cut -d: -f1)
 if [ -n "$_idx_upload_line" ] && [ -n "$_old_delete_line" ] && [ "$_old_delete_line" -gt "$_idx_upload_line" ]; then
 	assert_eq 'ok' 'ok'
@@ -583,7 +589,7 @@ assert_rc $? 1
 
 _gc_dir=$(mktemp -d)
 _GC_DELETED=$(mktemp)
-delete_remote() { printf '%s\n' "$1" >>"$_GC_DELETED"; }
+package_delete() { printf '%s\n' "$1" >>"$_GC_DELETED"; }
 _gc_repodata() { # $1 package name, $2 pkgver it advertises
 	python3 -c 'import plistlib,sys; open(sys.argv[1],"wb").write(plistlib.dumps({sys.argv[2]:{"pkgver":sys.argv[3]}}, fmt=plistlib.FMT_XML))' \
 		"$_gc_dir/index.plist" "$1" "$2"
@@ -630,7 +636,7 @@ rm -rf "$_gc_dir" "$_GC_DELETED"
 [ -z "$_xh_stub_dir" ] || rm -rf "$_xh_stub_dir"
 
 eval "$(awk '
-	/^delete_remote\(\)/ {p=1}
+	/^package_delete\(\)/ {p=1}
 	p {print}
 	p && /^}$/           {p=0}
 ' "$SCRIPT_DIR/ocoman")"
@@ -1816,22 +1822,25 @@ assert_eq "$(grep -c 'upload_file "\$_out" "/\${_arch}"' "$SCRIPT_DIR/ocoman")" 
 SURF_PATH_PREFIX=''
 
 # End to end through the fake: the delete_remote stub from the prune_orphans
-# section is gone, so this drives the real one into surfer del.
+# section is gone, so this drives the real package_delete with the legacy
+# surfer transport selected into surfer del.
 _orphan_list=$(mktemp)
 printf 'gone\n' >"$_orphan_list"
 _cli_reset
 printf 'ok\n' >"$_SSCRIPT"
-it 'delete_orphan_files removes orphan binaries through the CLI'
+_PKG_TRANSPORT=surfer
+it 'delete_orphan_files removes the signature before the discoverable binary'
 delete_orphan_files "$_orphan_list" "$(printf '%s\n' \
 	'gone-1.0_1.x86_64.xbps' \
 	'keepme-1.0_1.x86_64.xbps')" >/dev/null 2>&1
-assert_eq "$(cat "$_SARGV")" "$(printf 'del -y /x86_64/gone-1.0_1.x86_64.xbps\ndel -y /x86_64/gone-1.0_1.x86_64.xbps.sig2')"
+assert_eq "$(cat "$_SARGV")" "$(printf 'del -y /x86_64/gone-1.0_1.x86_64.xbps.sig2\ndel -y /x86_64/gone-1.0_1.x86_64.xbps')"
 it '...leaving a package that still has a template alone'
 assert_eq "$(
 	grep -c 'keepme' "$_SARGV"
 	true
 )" '0'
 rm -f "$_orphan_list"
+_PKG_TRANSPORT=''
 
 # Leave no trace: the fake config file and the isolated HOME go away with
 # the section, and the next section starts from an uninitialised CLI again.
@@ -1851,6 +1860,12 @@ echo '== repository paths, layout, and website publication boundary =='
 python3 "$SCRIPT_DIR/tests/test_paths.py" || _FAIL=$((_FAIL + 1))
 python3 "$SCRIPT_DIR/tests/test_repository_layout.py" || _FAIL=$((_FAIL + 1))
 
+echo '== webdav-transport.py =='
+python3 "$SCRIPT_DIR/tests/test_webdav_transport.py" || _FAIL=$((_FAIL + 1))
+
+echo '== verify-xbps-signature.py =='
+python3 "$SCRIPT_DIR/tests/test_verify_xbps_signature.py" || _FAIL=$((_FAIL + 1))
+
 echo '== Bats integration tests =='
 if command -v bats >/dev/null 2>&1; then
 	bats --print-output-on-failure "$SCRIPT_DIR"/tests/*.bats || _FAIL=$((_FAIL + 1))
@@ -1861,9 +1876,12 @@ fi
 
 echo '== build dependency repositories =='
 python3 "$SCRIPT_DIR/tests/test_build_repositories.py" || _FAIL=$((_FAIL + 1))
+python3 "$SCRIPT_DIR/tests/test_webdav_binpkgs.py" || _FAIL=$((_FAIL + 1))
 
 echo '== surfer-publish.py =='
 python3 "$SCRIPT_DIR/tests/test_surfer_publish.py" || _FAIL=$((_FAIL + 1))
+python3 "$SCRIPT_DIR/tests/test_ocoman_remove.py" || _FAIL=$((_FAIL + 1))
+python3 "$SCRIPT_DIR/tests/test_ocoman_publish.py" || _FAIL=$((_FAIL + 1))
 
 echo '== autobump-batch.py =='
 python3 "$SCRIPT_DIR/tests/test_autobump_batch.py" || _FAIL=$((_FAIL + 1))

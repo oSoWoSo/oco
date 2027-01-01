@@ -93,6 +93,39 @@ Requested package targets still compile and run checks. Missing or incompatible
 binary dependencies use normal xbps-src dependency handling. The dependency
 channel follows the source branch or PR base, not the publication destination.
 
+### Opt-in WebDAV build mount
+
+For a trusted builder and a **disposable** per-architecture DAV repository,
+configure a named `rclone` WebDAV remote pointing at the canary's DAV root.
+Run the wrapper with an explicit directory and a dedicated hostdir:
+
+```sh
+tools/build/with-webdav-binpkgs.sh canary:x86_64 "$HOME/hostdir-webdav" -- \
+  /path/to/void-packages/xbps-src -c webdav -m /path/to/masterdir pkg <package>
+```
+
+Set `XBPS_CHROOT_CMD=uunshare` in the build tree's `etc/conf.webdav`. A plain
+`uchroot` bind of `/host` does not carry nested mounts. The wrapper supplies
+`-H` and `-r webdav`, so do not pass either option again. It mounts at
+`<hostdir>/binpkgs/webdav`: XBPS can resolve binaries there and `xbps-src`
+writes its packages and repodata directly there. The wrapper requires `rclone`,
+FUSE 3, `jq`, and the usual Linux coreutils and util-linux tools. It uses the
+caller's rclone configuration, not CI secrets.
+
+Use one trusted writer and dedicate the hostdir to one named remote and
+architecture directory. The wrapper drains pending uploads before another
+build and waits again before unmounting. `OCO_WEBDAV_UPLOAD_TIMEOUT` sets
+the budget for each drain in seconds (default 120, valid range 2–3600).
+If the run fails or is interrupted, keep the cache and retry with the same
+hostdir and remote after correcting the error reported in `.webdav-rclone.log`.
+Do not repoint the remote or delete the cache while writes may still be pending.
+
+This mount doesn't sign, promote, or guarantee that clients never see an
+intermediate index. Don't point it at either shared channel; use the serialized
+publisher there. The local integration test runs with
+`OCO_TEST_WEBDAV_MOUNT=1 python3 tests/test_webdav_binpkgs.py` on a host with
+FUSE, rclone, and XBPS tools.
+
 ## Publication
 
 Production and testing are separate destinations:
@@ -112,7 +145,8 @@ queue so pending publications cannot be discarded.
 Production normally requires a trusted OCO source; the exception is an explicit
 `workflow_dispatch` with `publish_target: production`, which may publish from an
 autobump or feature branch. Such non-OCO publications are sparse and skip
-pruning and canonical-tip validation. The queue orders writers, not commits.
+orphan pruning and canonical-tip validation of build artifacts. The queue
+orders writers, not commits.
 Before pruning, the writer fetches the destination branch (`OCO` or `testing`)
 without changing the validated source checkout. Only a matching tip may prune
 orphans. Older builds still publish their binaries, but skip automatic pruning
@@ -121,6 +155,14 @@ automatic cleanup requests again from the current tip. If the fetch fails, the
 writer stops before signing or uploading. Sparse testing publications continue
 to skip pruning. Removal-only requests do not update the build feed.
 
+Automatic build removals are separate from orphan pruning. A new non-OCO
+branch compares against its common ancestor with `origin/OCO`, not the moving
+OCO tip. Existing pushes use the event's before/after commits. If the detector
+cannot establish a base, it builds the current packages without inferring any
+removals. Before applying named build removals, the writer checks the live
+destination branch even for sparse builds and drops names that still exist
+there. The explicit `cleanup.yml` operation remains separate.
+
 An older build's checkout also cannot know which packages the branch added or
 dropped meanwhile, so the writer validates every artifact against the tip with
 `tools/build/check-publish-sources.py` and discards the ones whose `sourcepkg`
@@ -128,16 +170,108 @@ has no template there, whose subpackage the template no longer declares, or
 whose version it has since superseded. That is what keeps a slow build from
 resurrecting a removed package.
 
-`ocoman` never deletes a remote file by package name alone: old-version
-garbage collection only removes files strictly older than the version being
-published (`pkg_version_is_older`), so a late build cannot delete the binary the
-live index still advertises.
+`ocoman` requires the remote index to match the uploaded index byte for byte
+before it deletes any package or signature. Old-version garbage collection
+only removes versions strictly older than the version the index advertises.
+Cleanup deletes each signature before its archive so a failed deletion leaves
+the archive discoverable. If cleanup fails after a verified index update,
+the writer fails the run; retry the publication from a current source to
+finish cleanup.
 
 The ordinary publication chain uses `!cancelled()` and explicit successful
 dependency results. Keep these conditions: `sync-testing` is intentionally
 skipped outside testing-targeted builds, and GitHub's implicit `success()` can
 otherwise skip dependent publication jobs. Publication requires a successful
 build gate.
+
+### Package publication transport
+
+Package and purge publication (`ocoman -p` in `write-surfer.yml`) uses direct
+WebDAV by default. The transport is fixed when the package step starts and does
+not change during the transaction. Two GitHub repository variables can select
+the previous REST transport for rollback, independently per destination:
+
+| Variable | Destination |
+|---|---|
+| `OCO_TESTING_PACKAGE_TRANSPORT` | `testing` |
+| `OCO_PRODUCTION_PACKAGE_TRANSPORT` | `production` |
+
+Set one to `surfer` to restore the legacy REST CLI for that destination only.
+Leave it empty or unset to use the default `webdav` transport; setting it to
+`webdav` is equivalent. Any other value fails the package step before signing
+or uploading. These variables hold transport names only, never credentials;
+`SURFER_USER`, `SURFER_TOKEN` and `PRIV_KEY` remain GitHub secrets. The override
+is attached only to `Publish package and purge operations`; the main-index,
+architecture-page and RSS steps are not given it.
+
+Canary rollout order:
+
+1. Before deploying or exercising DAV on testing, pin production to the legacy
+   transport:
+   ```sh
+   gh variable set OCO_PRODUCTION_PACKAGE_TRANSPORT --body surfer
+   ```
+2. Leave testing at its default (or set `OCO_TESTING_PACKAGE_TRANSPORT=webdav`)
+   and perform the deployed-server canary: confirm the server revision or use a
+   disposable DAV export to prove that downloads during an index replacement see
+   only complete old or new bytes. Then publish a purpose-named fixture to the
+   testing channel and verify the public signed index, archive and signature.
+   Submit a named fixture purge and verify the public signed index excludes it
+   before the package and signature disappear. Preserve unrelated packages and
+   the production channel.
+3. Only after those checks pass, clear the production override (or set it to
+   `webdav`):
+   ```sh
+   gh variable delete OCO_PRODUCTION_PACKAGE_TRANSPORT
+   ```
+   If the deployed DAV server does not prove complete-file replacement and
+   correct purge behavior, leave production on `surfer` and report the blocker.
+
+To roll back one destination, set its variable to `surfer`. The change applies
+to a newly queued publication, not to a run already in progress; never switch
+transport inside an active run. A green build, merge, or REST-backed run does
+not prove the WebDAV production path—inspect the writer log for the selected
+transport and verify the public files below. These deployment checks are
+documented for separate authorization; the workflow tests perform no live
+operation.
+
+Verify a publication from the public URL (run from the repository checkout;
+substitute the destination base, architecture, package name and version):
+
+```sh
+base=https://repo.osowoso.org/testing/x86_64   # production: https://repo.osowoso.org/x86_64
+arch=x86_64
+pkg=fixture
+version=1.0_1
+fixture="$pkg-$version"
+
+root=$(mktemp -d)
+trap 'rm -rf "$root"' EXIT
+mkdir -p "$root/var/db/xbps/keys" "$root/var/cache/xbps"
+# Fingerprint filename documented in README; trusts the OCO repository key.
+install -m 0644 oco-repo-key.plist \
+  "$root/var/db/xbps/keys/df:ec:10:ef:5c:03:e9:e0:9e:86:77:08:c2:b5:a8:cb.plist"
+
+# Signed index entry (ignore host repository configuration).
+xbps-query --rootdir="$root" --repository="$base" -R -M -i -S "$pkg"
+# Download-only fetch verifies the archive signature against the trusted key.
+xbps-install --rootdir="$root" --cachedir="$root/var/cache/xbps" \
+  --repository="$base" -M -i -D -y "$pkg"
+
+# Independent check of the public archive and detached signature.
+curl -fsS "$base/$fixture.$arch.xbps" -o "$root/$fixture.$arch.xbps"
+curl -fsS "$base/$fixture.$arch.xbps.sig2" -o "$root/$fixture.$arch.xbps.sig2"
+python3 tools/repository/verify-xbps-signature.py oco-public.pem \
+  "$root/$fixture.$arch.xbps.sig2" "$root/$fixture.$arch.xbps"
+```
+
+`xbps-query -S` must resolve the package from the signed index.
+`xbps-install -D` must download the archive and its `.sig2` and report
+`verifying RSA signature...` using the trusted OCO key in `$root`; it fails if
+that keyring entry is missing or wrong. Both `curl` commands must succeed and
+the verifier must exit 0. After a purge, repeat `xbps-query -S "$pkg"` to confirm
+the package no longer resolves, and confirm both package URLs return 404 only
+after the new index is visible.
 
 ### Website files
 

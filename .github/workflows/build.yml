@@ -105,12 +105,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          # Need full history so we can diff against arbitrary base SHAs
-          # (multi-commit pushes, force-pushes, PR bases).
-          fetch-depth: 23
-
-      - name: Fetch OCO base
-        run: git fetch --no-tags --depth=1 origin "+refs/heads/OCO:refs/remotes/origin/OCO" || true
+          # A new non-OCO branch needs the shared history with origin/OCO;
+          # existing pushes use their exact before SHA instead.
+          fetch-depth: ${{ github.event_name == 'push' && github.event.created && github.ref_name != 'OCO' && '0' || '23' }}
 
       - name: Detect changed packages
         id: detect
@@ -507,6 +504,7 @@ jobs:
       destination: ${{ needs.detect.outputs.publish_target }}
       artifact_name: surfer-publication
       skip_prune: ${{ needs.detect.outputs.canonical_publish != 'true' }}
+      validate_purges: true
     secrets: inherit
 
   close-update-issues:

@@ -104,10 +104,10 @@ elif [ "$EVENT_NAME" = "push" ] || [ "$EVENT_NAME" = "pull_request" ]; then
 				git fetch --no-tags origin "$BASE_SHA" >/dev/null 2>&1 || true
 			fi
 		elif [ "$CURRENT_BRANCH" != "OCO" ]; then
-			# A new feature branch has no before SHA. Compare actual Git trees:
-			# the generated .gitignore inventory can lag package renames/removals.
-			echo "No push before SHA; comparing against origin/OCO tree"
-			BASE_SHA=$(git rev-parse --verify 'origin/OCO^{commit}' 2>/dev/null || true)
+			# A new branch has no before SHA. Changes made only on OCO
+			# since the fork must not be interpreted as removals here.
+			echo "No push before SHA; looking for common history with origin/OCO"
+			BASE_SHA=$(git merge-base origin/OCO "$HEAD_SHA" 2>/dev/null || true)
 		fi
 	fi
 	echo "DEBUG: BASE_SHA=$BASE_SHA"

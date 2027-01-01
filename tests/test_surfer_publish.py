@@ -251,6 +251,31 @@ class PublicationPruningTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.root / "calls").read_text(), "aarch64:1:\n")
 
+    def test_sparse_automatic_purge_protects_the_destination_templates(self):
+        self.git("checkout", "-q", "testing")
+        self.commit_template("still-on-testing")
+        result = self.publish(DESTINATION="testing", SKIP_PRUNE="true", ARCHES="",
+                              PURGES="gone still-on-testing", VALIDATE_PURGES="true")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((self.root / "calls").read_text().splitlines(), [
+            "x86_64:1:gone", "x86_64-musl:1:gone", "aarch64:1:gone", "aarch64-musl:1:gone",
+        ])
+
+    def test_sparse_automatic_purge_fails_closed_when_destination_is_unavailable(self):
+        self.git("branch", "-D", "testing")
+        result = self.publish(DESTINATION="testing", SKIP_PRUNE="true", ARCHES="",
+                              PURGES="gone", VALIDATE_PURGES="true")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.root / "calls").exists())
+
+    def test_sparse_manual_purge_keeps_the_explicit_package_list(self):
+        self.git("branch", "-D", "testing")
+        result = self.publish(DESTINATION="testing", SKIP_PRUNE="true", ARCHES="", PURGES="zalos")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((self.root / "calls").read_text().splitlines(), [
+            "x86_64:1:zalos", "x86_64-musl:1:zalos", "aarch64:1:zalos", "aarch64-musl:1:zalos",
+        ])
+
     def test_current_testing_source_prunes_independently_of_production(self):
         self.commit_template("new-production-package")
         result = self.publish(DESTINATION="testing")
@@ -417,6 +442,368 @@ class MetadataPublicationTests(unittest.TestCase):
 
     def test_clean_metadata_keeps_a_fetchable_source_without_output_file(self):
         self.request(dirty=False, output_file=False)
+
+
+def _strip_yaml_comment(line):
+    quote = None
+    i = 0
+    while i < len(line):
+        ch = line[i]
+        if quote:
+            if quote == '"' and ch == "\\":
+                i += 2
+                continue
+            if ch == quote:
+                if quote == "'" and i + 1 < len(line) and line[i + 1] == "'":
+                    i += 2
+                    continue
+                quote = None
+        elif ch in "'\"":
+            quote = ch
+        elif ch == "#" and (i == 0 or line[i - 1].isspace()):
+            return line[:i].rstrip()
+        i += 1
+    return line.rstrip()
+
+
+def _split_yaml_entry(content):
+    quote = None
+    i = 0
+    while i < len(content):
+        if content.startswith("${{", i):
+            end = content.find("}}", i + 3)
+            if end == -1:
+                raise ValueError(f"unterminated expression: {content}")
+            i = end + 2
+            continue
+        ch = content[i]
+        if quote:
+            if quote == '"' and ch == "\\":
+                i += 2
+                continue
+            if ch == quote:
+                if quote == "'" and i + 1 < len(content) and content[i + 1] == "'":
+                    i += 2
+                    continue
+                quote = None
+        elif ch in "'\"":
+            quote = ch
+        elif ch == ":" and (i + 1 == len(content) or content[i + 1].isspace()):
+            return content[:i].strip(), content[i + 1:].strip()
+        i += 1
+    return None
+
+
+def _yaml_scalar(text):
+    if text == "true":
+        return True
+    if text == "false":
+        return False
+    if text in ("null", "~"):
+        return None
+    if text.isdigit() or (text.startswith("-") and text[1:].isdigit()):
+        return int(text)
+    if len(text) >= 2 and text[0] == text[-1] == "'":
+        return text[1:-1].replace("''", "'")
+    if len(text) >= 2 and text[0] == text[-1] == '"':
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError:
+            return text[1:-1]
+    return text
+
+
+def parse_yaml_subset(text):
+    """Parse the block-style YAML subset used by the publication workflow."""
+    tokens = []
+    for lineno, raw in enumerate(text.splitlines(), 1):
+        leading = raw[:len(raw) - len(raw.lstrip(" \t"))]
+        if "\t" in leading:
+            raise ValueError(f"tab indentation at line {lineno}")
+        stripped = raw.lstrip(" ")
+        if not stripped or stripped.startswith("#"):
+            continue
+        content = _strip_yaml_comment(stripped)
+        if not content:
+            continue
+        tokens.append((len(leading), content))
+
+    def parse_block(index, indent):
+        line = tokens[index][1]
+        if line == "-" or line.startswith("- "):
+            return parse_sequence(index, indent)
+        return parse_mapping(index, indent)
+
+    def parse_mapping(index, indent):
+        mapping = {}
+        while index < len(tokens):
+            line_indent, content = tokens[index]
+            if line_indent < indent:
+                break
+            if line_indent > indent:
+                raise ValueError(f"unexpected indentation before {content!r}")
+            if content == "-" or content.startswith("- "):
+                break
+            entry = _split_yaml_entry(content)
+            if entry is None:
+                raise ValueError(f"expected mapping entry: {content!r}")
+            key, value_text = entry
+            if key in mapping:
+                raise ValueError(f"duplicate key: {key}")
+            index += 1
+            if value_text == "":
+                if index < len(tokens) and tokens[index][0] > indent:
+                    value, index = parse_block(index, tokens[index][0])
+                else:
+                    value = None
+            elif value_text in ("|", "|-", "|+", ">", ">-", ">+"):
+                raise ValueError("block scalars are not supported")
+            else:
+                value = _yaml_scalar(value_text)
+            mapping[key] = value
+        return mapping, index
+
+    def parse_sequence(index, indent):
+        items = []
+        while index < len(tokens):
+            line_indent, content = tokens[index]
+            if line_indent < indent:
+                break
+            if line_indent > indent:
+                raise ValueError(f"unexpected indentation before {content!r}")
+            if content != "-" and not content.startswith("- "):
+                break
+            rest = content[1:].strip()
+            index += 1
+            if not rest:
+                if index < len(tokens) and tokens[index][0] > indent:
+                    item, index = parse_block(index, tokens[index][0])
+                else:
+                    item = None
+                items.append(item)
+                continue
+            entry = _split_yaml_entry(rest)
+            if entry is None:
+                items.append(_yaml_scalar(rest))
+                continue
+            key, value_text = entry
+            item = {}
+            if value_text == "":
+                if index < len(tokens) and tokens[index][0] > indent + 2:
+                    item[key], index = parse_block(index, tokens[index][0])
+                else:
+                    item[key] = None
+            elif value_text in ("|", "|-", "|+", ">", ">-", ">+"):
+                raise ValueError("block scalars are not supported")
+            else:
+                item[key] = _yaml_scalar(value_text)
+            continuation_indent = indent + 2
+            if (index < len(tokens) and tokens[index][0] == continuation_indent
+                    and tokens[index][1] != "-"
+                    and not tokens[index][1].startswith("- ")):
+                continuation, index = parse_mapping(index, continuation_indent)
+                for extra_key, extra_value in continuation.items():
+                    if extra_key in item:
+                        raise ValueError(f"duplicate key: {extra_key}")
+                    item[extra_key] = extra_value
+            items.append(item)
+        return items, index
+
+    if not tokens:
+        return {}
+    result, end = parse_block(0, tokens[0][0])
+    if end != len(tokens):
+        raise ValueError(f"unparsed YAML starting at {tokens[end][1]!r}")
+    return result
+
+
+def evaluate_github_expression(expression, destination, variables):
+    """Evaluate the small boolean/selection expression used by the workflow."""
+    text = expression.strip()
+    if not (text.startswith("${{") and text.endswith("}}")):
+        raise ValueError(f"not a GitHub expression: {expression!r}")
+    body = text[3:-2].strip()
+    position = 0
+
+    def skip_space():
+        nonlocal position
+        while position < len(body) and body[position].isspace():
+            position += 1
+
+    def consume(token):
+        nonlocal position
+        skip_space()
+        if body.startswith(token, position):
+            position += len(token)
+            return True
+        return False
+
+    def truthy(value):
+        return value not in (False, None, 0, "")
+
+    def parse_or():
+        nonlocal position
+        left = parse_and()
+        while consume("||"):
+            right = parse_and()
+            left = left if truthy(left) else right
+        return left
+
+    def parse_and():
+        nonlocal position
+        left = parse_equality()
+        while consume("&&"):
+            right = parse_equality()
+            left = right if truthy(left) else left
+        return left
+
+    def parse_equality():
+        nonlocal position
+        left = parse_primary()
+        if consume("=="):
+            right = parse_primary()
+            return left == right
+        return left
+
+    def parse_primary():
+        nonlocal position
+        skip_space()
+        if position >= len(body):
+            raise ValueError("unexpected end of expression")
+        ch = body[position]
+        if ch == "(":
+            position += 1
+            value = parse_or()
+            if not consume(")"):
+                raise ValueError("missing closing parenthesis")
+            return value
+        if ch in "'\"":
+            quote = ch
+            position += 1
+            value = []
+            while position < len(body):
+                ch = body[position]
+                if ch == quote:
+                    if quote == "'" and position + 1 < len(body) and body[position + 1] == "'":
+                        value.append("'")
+                        position += 2
+                        continue
+                    position += 1
+                    return "".join(value)
+                if quote == '"' and ch == "\\" and position + 1 < len(body):
+                    value.append(body[position + 1])
+                    position += 2
+                    continue
+                value.append(ch)
+                position += 1
+            raise ValueError("unterminated string literal")
+        start = position
+        while position < len(body) and (body[position].isalnum() or body[position] in "._"):
+            position += 1
+        if start == position:
+            raise ValueError(f"unexpected character in expression: {body[position]!r}")
+        name = body[start:position]
+        if name == "true":
+            return True
+        if name == "false":
+            return False
+        if name == "null":
+            return None
+        if name == "inputs.destination":
+            return destination
+        if name.startswith("vars."):
+            return variables.get(name[len("vars."):], "")
+        raise ValueError(f"unsupported expression reference: {name}")
+
+    result = parse_or()
+    skip_space()
+    if position != len(body):
+        raise ValueError(f"trailing expression content: {body[position:]!r}")
+    return result
+
+
+class WorkflowTransportContractTests(unittest.TestCase):
+    """The writer workflow scopes transport overrides to package publication."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.path = ROOT / ".github/workflows/write-surfer.yml"
+        cls.text = cls.path.read_text()
+        cls.workflow = parse_yaml_subset(cls.text)
+        cls.job = cls.workflow["jobs"]["publish"]
+        cls.steps = cls.job["steps"]
+
+    def step_running(self, script):
+        matches = [step for step in self.steps
+                   if step.get("run") == f"bash .github/scripts/{script}"]
+        self.assertEqual(len(matches), 1, f"expected one step running {script}")
+        return matches[0]
+
+    def package_env(self):
+        step = self.step_running("write-surfer-publish.sh")
+        env = step.get("env", {})
+        self.assertIn("SURF_PACKAGE_TRANSPORT", env,
+                      "package/purge step must carry the destination-scoped override")
+        return env
+
+    def resolve(self, destination, **variables):
+        expression = self.package_env()["SURF_PACKAGE_TRANSPORT"]
+        return evaluate_github_expression(expression, destination, variables)
+
+    def test_package_step_maps_each_destination_to_its_own_variable(self):
+        self.assertEqual(self.resolve("testing", OCO_TESTING_PACKAGE_TRANSPORT="surfer"), "surfer")
+        self.assertEqual(self.resolve("production", OCO_PRODUCTION_PACKAGE_TRANSPORT="surfer"), "surfer")
+        self.assertEqual(
+            self.resolve("testing", OCO_TESTING_PACKAGE_TRANSPORT="surfer",
+                         OCO_PRODUCTION_PACKAGE_TRANSPORT="webdav"), "surfer")
+        self.assertEqual(
+            self.resolve("production", OCO_TESTING_PACKAGE_TRANSPORT="webdav",
+                         OCO_PRODUCTION_PACKAGE_TRANSPORT="surfer"), "surfer")
+
+    def test_empty_or_unset_variables_fall_through_to_ocoman_webdav_default(self):
+        self.assertEqual(self.resolve("testing"), "")
+        self.assertEqual(self.resolve("production"), "")
+        self.assertEqual(self.resolve("testing", OCO_TESTING_PACKAGE_TRANSPORT=""), "")
+        self.assertEqual(self.resolve("production", OCO_PRODUCTION_PACKAGE_TRANSPORT=""), "")
+        self.assertEqual(self.resolve("testing", OCO_PRODUCTION_PACKAGE_TRANSPORT="surfer"), "")
+        self.assertEqual(self.resolve("production", OCO_TESTING_PACKAGE_TRANSPORT="surfer"), "")
+        self.assertIn('SURF_PACKAGE_TRANSPORT="${SURF_PACKAGE_TRANSPORT:-webdav}"',
+                      (ROOT / "ocoman").read_text())
+
+    def test_transport_override_is_only_on_the_package_and_purge_step(self):
+        package_step = self.step_running("write-surfer-publish.sh")
+        package_env = self.package_env()
+        self.assertEqual(package_step["name"], "Publish package and purge operations")
+        self.assertEqual(package_env["DESTINATION"], "${{ inputs.destination }}")
+        for step in self.steps:
+            if step is package_step:
+                continue
+            self.assertNotIn("SURF_PACKAGE_TRANSPORT", step.get("env", {}),
+                             f"unexpected transport override on step {step.get('name')!r}")
+        for script in ("write-surfer-main-index.sh", "write-surfer-arch-pages.sh",
+                       "write-surfer-feed.sh"):
+            self.assertNotIn("SURF_PACKAGE_TRANSPORT",
+                             self.step_running(script).get("env", {}))
+        self.assertNotIn("SURF_PACKAGE_TRANSPORT", self.workflow.get("env", {}))
+        self.assertNotIn("SURF_PACKAGE_TRANSPORT", self.job.get("env", {}))
+        self.assertEqual(self.text.count("SURF_PACKAGE_TRANSPORT"), 1)
+        self.assertEqual(self.text.count("OCO_TESTING_PACKAGE_TRANSPORT"), 1)
+        self.assertEqual(self.text.count("OCO_PRODUCTION_PACKAGE_TRANSPORT"), 1)
+
+    def test_transport_override_contains_no_credentials(self):
+        expression = self.package_env()["SURF_PACKAGE_TRANSPORT"]
+        self.assertIn("vars.OCO_TESTING_PACKAGE_TRANSPORT", expression)
+        self.assertIn("vars.OCO_PRODUCTION_PACKAGE_TRANSPORT", expression)
+        self.assertNotIn("secrets.", expression)
+        self.assertNotIn("SURFER_TOKEN", expression)
+        self.assertNotIn("SURFER_USER", expression)
+        self.assertNotIn("PRIV_KEY", expression)
+
+    def test_per_destination_concurrency_queue_never_cancels(self):
+        concurrency = self.job["concurrency"]
+        self.assertEqual(concurrency["group"], "surfer-write-${{ inputs.destination }}")
+        self.assertIs(concurrency["cancel-in-progress"], False)
+        self.assertEqual(concurrency["queue"], "max")
 
 
 if __name__ == "__main__":

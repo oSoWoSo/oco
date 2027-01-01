@@ -13,39 +13,54 @@ case "$DESTINATION" in
 	*) echo "::error::Unsupported destination: $DESTINATION"; exit 1 ;;
 esac
 
-if [[ ${SKIP_PRUNE:-false} == true ]]; then
+skip_prune=${SKIP_PRUNE:-false}
+validate_purges=${VALIDATE_PURGES:-false}
+stale=false
+if [[ $skip_prune != true || ( $validate_purges == true && -n $PURGES ) ]]; then
+	git -C extra fetch --quiet --depth=1 --no-tags origin "refs/heads/$branch"
+	tip=$(git -C extra rev-parse FETCH_HEAD)
+fi
+if [[ $skip_prune == true ]]; then
 	export SURF_SKIP_PRUNE=1
 else
-	git -C extra fetch --quiet --depth=1 --no-tags origin "refs/heads/$branch"
 	source_sha=$(git -C extra rev-parse HEAD)
-	tip=$(git -C extra rev-parse FETCH_HEAD)
-dropped=$(python3 tools/build/check-publish-sources.py \
-	--git-dir extra --rev "$tip" --packages "$GITHUB_WORKSPACE/publication/packages") || {
-	echo "::error::Could not verify publication artifacts against ${branch}"; exit 1; }
-if [[ -n $dropped ]]; then
-	while IFS= read -r path; do
-		echo "::notice::Not publishing stale artifact ${path##*/}"
-		rm -f -- "$path" "$path.sig2"
-	done <<< "$dropped"
-fi
+	dropped=$(python3 tools/build/check-publish-sources.py \
+		--git-dir extra --rev "$tip" --packages "$GITHUB_WORKSPACE/publication/packages") || {
+		echo "::error::Could not verify publication artifacts against ${branch}"; exit 1; }
+	if [[ -n $dropped ]]; then
+		while IFS= read -r path; do
+			echo "::notice::Not publishing stale artifact ${path##*/}"
+			rm -f -- "$path" "$path.sig2"
+		done <<< "$dropped"
+	fi
 	if [[ $source_sha != "$tip" ]]; then
+		stale=true
 		if [[ $AUTO_DETECT_PURGE == true ]]; then
 			echo "::error::Stale cleanup request; dispatch again from the current $branch tip"
 			exit 1
 		fi
 		echo "::notice::Skipping orphan pruning: source $source_sha differs from $branch tip $tip"
 		export SURF_SKIP_PRUNE=1
-		pending=()
-		for pkg in $PURGES; do
-			entry=$(git -C extra ls-tree --name-only "$tip:srcpkgs" -- "$pkg")
-			if [[ -n $entry ]]; then
-				echo "::notice::Skipping purge of $pkg: present on $branch"
-			else
-				pending+=("$pkg")
-			fi
-		done
-		PURGES="${pending[*]}"
 	fi
+fi
+
+# Sparse builds can publish from a branch that does not own the destination's
+# templates. Check their named removals without enabling automatic pruning.
+if [[ -n $PURGES && ( $validate_purges == true || $stale == true ) ]]; then
+	pending=()
+	read -ra packages_to_purge <<< "$PURGES"
+	for pkg in "${packages_to_purge[@]}"; do
+		entry=$(git -C extra --literal-pathspecs ls-tree --name-only "$tip" -- "srcpkgs/$pkg")
+		if [[ -n $entry ]]; then
+			echo "::notice::Skipping purge of $pkg: present on $branch"
+		else
+			pending+=("$pkg")
+		fi
+	done
+	PURGES="${pending[*]}"
+fi
+if [[ -z $ARCHES && -z $PURGES && $AUTO_DETECT_PURGE != true ]]; then
+	exit 0
 fi
 export SURF_PURGE_PACKAGES="$PURGES"
 . extra/lib/oco-key.sh

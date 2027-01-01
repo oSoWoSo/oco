@@ -20,12 +20,20 @@ REPODATA_LIST_PY="${SCRIPT_DIR}/tools/repository/repodata-list.py"
 REPODATA_STRIP_PY="${SCRIPT_DIR}/tools/repository/repodata-strip.py"
 REPODATA_DUMP_PY="${SCRIPT_DIR}/tools/repository/repodata-dump.py"
 REPODATA_CLEAN_STAGE_PY="${SCRIPT_DIR}/tools/repository/repodata-clean-stage.py"
+WEBDAV_TRANSPORT_PY="${SCRIPT_DIR}/tools/repository/webdav-transport.py"
+SIGNATURE_VERIFY_PY="${SCRIPT_DIR}/tools/repository/verify-xbps-signature.py"
+OCO_PUBLIC_KEY="${SCRIPT_DIR}/oco-public.pem"
 FEED_OPML="${SCRIPT_DIR}/config/feed.opml"
 NVCONF="${SCRIPT_DIR}/.nvchecker/nvchecker.toml"
 
 SURFER_URL='https://repo.osowoso.org'
 # Empty means production. Test publications use a distinct path on this host.
 SURF_PATH_PREFIX="${SURF_PATH_PREFIX:-}"
+# Package publication transport: direct WebDAV by default; `surfer` explicitly
+# selects the legacy REST CLI for rollback. Reject anything else before signing
+# or network writes. The selected value is fixed for the entire transaction.
+SURF_PACKAGE_TRANSPORT="${SURF_PACKAGE_TRANSPORT:-webdav}"
+_PKG_TRANSPORT=''
 # Use a Cloudron app password with username
 SURFER_USER="${SURFER_USER:-}"
 # Deprecated, kept only so existing callers keep working: retries are now
@@ -493,9 +501,9 @@ gc_old_versions() {
 				continue
 			fi
 			echo "  Deleting old: $_old_pkg"
-			delete_remote "/${ARCH}/${_old_pkg}"
-			delete_remote "/${ARCH}/${_old_pkg}.sig2"
-		done
+			package_delete "/${ARCH}/${_old_pkg}.sig2" &&
+				package_delete "/${ARCH}/${_old_pkg}" || exit 1
+		done || return 1
 	done
 }
 
@@ -579,11 +587,10 @@ fetch_remote_list() {
 }
 
 # Delete one remote file, given its path relative to the API root.
-# Suppressed, not failed: whatever we delete is stale, not broken.
+# Surfer treats missing files as success, so cleanup can be retried.
 delete_remote() {
-	_dr_path=$(surf_api_path "$1") || return 0
-	surf_retry del -y "$_dr_path" || true
-	return 0
+	_dr_path=$(surf_api_path "$1") || return 1
+	surf_retry del -y "$_dr_path"
 }
 
 # Upload one file into the remote directory $2 (relative to the API root).
@@ -623,6 +630,189 @@ surf_api_path() {
 	printf '%s' "$_sap_path"
 }
 
+# Package publication transport boundary. Resolve it once per transaction,
+# before signing or any network request. Website uploads keep using
+# upload_file/surf_auth_check directly; package and purge operations never
+# silently fall back from WebDAV to the REST CLI.
+package_transport_init() {
+	_pti_name="${SURF_PACKAGE_TRANSPORT:-webdav}"
+	case "$_pti_name" in
+		webdav)
+			command -v python3 >/dev/null 2>&1 ||
+				fatal 'python3 not found (needed by the WebDAV package transport)'
+			[ -n "${SURFER_USER:-}" ] ||
+				fatal 'SURFER_USER is required for the WebDAV package transport'
+			[ -n "${SURFER_TOKEN:-}" ] ||
+				fatal 'SURFER_TOKEN is required for the WebDAV package transport'
+			[ -f "$WEBDAV_TRANSPORT_PY" ] ||
+				fatal "WebDAV package transport helper not found: $WEBDAV_TRANSPORT_PY"
+			_pti_dir=$(surf_api_path "/${ARCH}") || fatal 'invalid SURF_PATH_PREFIX'
+			case "$_pti_dir" in
+				"/${ARCH}"|"/testing/${ARCH}") ;;
+				*)
+					fatal "WebDAV package transport does not support SURF_PATH_PREFIX=${SURF_PATH_PREFIX:-<empty>}"
+					;;
+			esac
+			;;
+		surfer)
+			surf_auth_check
+			;;
+		*)
+			fatal "Unsupported SURF_PACKAGE_TRANSPORT: ${_pti_name} (expected webdav or surfer)"
+			;;
+	esac
+	command -v python3 >/dev/null 2>&1 ||
+		fatal 'python3 not found (needed to verify package signatures)'
+	[ -f "$SIGNATURE_VERIFY_PY" ] ||
+		fatal "package signature verifier not found: $SIGNATURE_VERIFY_PY"
+	[ -f "$OCO_PUBLIC_KEY" ] ||
+		fatal "OCO public key not found: $OCO_PUBLIC_KEY"
+	_PKG_TRANSPORT="$_pti_name"
+	return 0
+}
+
+# Verify a downloaded package/signature pair against the fixed OCO public key.
+# Returns 0 only for a valid RSA SHA-256 PKCS#1 v1.5 signature over the archive.
+verify_package_signature() {
+	python3 "$SIGNATURE_VERIFY_PY" "$OCO_PUBLIC_KEY" "$1" "$2"
+}
+
+# List package basenames in the remote architecture directory. Failure (auth,
+# transport, malformed DAV data) is fatal to the caller; a confirmed missing or
+# empty directory is an empty listing.
+package_list() {
+	case "${_PKG_TRANSPORT:-webdav}" in
+		surfer)
+			fetch_remote_list "$1"
+			;;
+		webdav)
+			_pl_path=$(surf_api_path "$1") || return 1
+			python3 "$WEBDAV_TRANSPORT_PY" list "$_pl_path"
+			;;
+		*)
+			echo "Unsupported package transport: ${_PKG_TRANSPORT:-}" >&2
+			return 1
+			;;
+	esac
+}
+
+_package_get_surfer() {
+	_pgs_rel=$(surf_api_path "$1") || return 2
+	_pgs_out="$2"
+	_pgs_err=''
+	: > "$_pgs_out"
+	if surf_cli get "$_pgs_rel" > "$_pgs_out" 2>/dev/null; then
+		return 0
+	fi
+	_pgs_err=$(cat "$_pgs_out" 2>/dev/null || true)
+	rm -f "$_pgs_out"
+	case "$_pgs_err" in
+		*'No such file or directory'* | *'Empty directory'*)
+			return 1
+			;;
+		*'Invalid token'* | *'Invalid username or password'* | *'Run surfer config first'*)
+			echo '::error::Surfer CLI rejected our credentials; check SURFER_USER/SURFER_TOKEN' >&2
+			return 2
+			;;
+	esac
+	return 2
+}
+
+# Download one remote package/signature. Contract: 0 = downloaded,
+# 1 = confirmed missing GET, 2 = all other failures.
+package_get() {
+	case "${_PKG_TRANSPORT:-webdav}" in
+		surfer)
+			_package_get_surfer "$1" "$2"
+			;;
+		webdav)
+			_pg_path=$(surf_api_path "$1") || return 2
+			python3 "$WEBDAV_TRANSPORT_PY" get "$_pg_path" "$2"
+			;;
+		*)
+			echo "Unsupported package transport: ${_PKG_TRANSPORT:-}" >&2
+			return 2
+			;;
+	esac
+}
+
+_package_fetch_repodata_webdav() {
+	command -v python3 >/dev/null 2>&1 ||
+		fatal 'python3 not found (needed to validate the downloaded index)'
+	_pfr_rel=$(surf_api_path "$1") || return 2
+	_pfr_out="$2"
+	python3 "$WEBDAV_TRANSPORT_PY" get "$_pfr_rel" "$_pfr_out"
+	_pfr_rc=$?
+	if [ "$_pfr_rc" -eq 0 ]; then
+		if repodata_looks_valid "$_pfr_out"; then
+			return 0
+		fi
+		echo "  downloaded payload is not a repodata index: $(python3 "${REPODATA_STRIP_PY}" --check "$_pfr_out" 2>&1 >/dev/null | head -n1)" >&2
+		rm -f "$_pfr_out"
+		return 2
+	fi
+	rm -f "$_pfr_out"
+	if [ "$_pfr_rc" -eq 1 ]; then
+		return 1
+	fi
+	return 2
+}
+
+# Download ${ARCH}-repodata into the given file. Contract: 0 = downloaded,
+# 1 = not there yet (first run), 2 = gave up.
+package_fetch_repodata() {
+	case "${_PKG_TRANSPORT:-webdav}" in
+		surfer)
+			fetch_repodata "$1" "$2"
+			;;
+		webdav)
+			_package_fetch_repodata_webdav "$1" "$2"
+			;;
+		*)
+			echo "Unsupported package transport: ${_PKG_TRANSPORT:-}" >&2
+			return 2
+			;;
+	esac
+}
+
+# Upload one package, signature, or index into the remote directory $2.
+package_put() {
+	_pp_file="$1"
+	_pp_dir="${2%/}"
+	_pp_fname=$(basename "$_pp_file")
+	case "${_PKG_TRANSPORT:-webdav}" in
+		surfer)
+			upload_file "$_pp_file" "$_pp_dir"
+			;;
+		webdav)
+			_pp_path=$(surf_api_path "$_pp_dir") || return 1
+			echo "  Uploading: ${_pp_fname}"
+			python3 "$WEBDAV_TRANSPORT_PY" put "$_pp_file" "${_pp_path}/${_pp_fname}"
+			;;
+		*)
+			echo "Unsupported package transport: ${_PKG_TRANSPORT:-}" >&2
+			return 1
+			;;
+	esac
+}
+
+# Delete one remote package/signature; missing is success for safe retries.
+package_delete() {
+	case "${_PKG_TRANSPORT:-webdav}" in
+		surfer)
+			delete_remote "$1"
+			;;
+		webdav)
+			_pd_path=$(surf_api_path "$1") || return 1
+			python3 "$WEBDAV_TRANSPORT_PY" delete "$_pd_path"
+			;;
+		*)
+			echo "Unsupported package transport: ${_PKG_TRANSPORT:-}" >&2
+			return 1
+			;;
+	esac
+}
+
 prune_orphans() {
 	# Args:
 	#   $1: remote pkg list (one filename per line)
@@ -656,11 +846,11 @@ delete_orphan_files() {
 	printf '%s\n' "$_remote_list" | while IFS= read -r _remote_pkg; do
 		[ -n "$_remote_pkg" ] || continue
 		_pkg=$(pkg_name "${_remote_pkg%.xbps}")
-		if grep -qx "$_pkg" "$_orphans_list"; then
-			# surfer del talks to the REST API (fsPromises.rm), not
-			# webdav-server, so these deletes cannot crash Surfer.
-			delete_remote "/${ARCH}/${_remote_pkg}"
-			delete_remote "/${ARCH}/${_remote_pkg}.sig2"
+		if grep -Fqx -- "$_pkg" "$_orphans_list"; then
+			# Delete the signature first: a failed cleanup leaves the .xbps
+			# discoverable in the package listing on the next run.
+			package_delete "/${ARCH}/${_remote_pkg}.sig2" &&
+				package_delete "/${ARCH}/${_remote_pkg}" || exit 1
 		fi
 	done
 }
@@ -1141,7 +1331,7 @@ do_upload() {
 	# xbps-rindex selects repodata from XBPS_ARCH, which differs from the
 	# runner's native architecture for cross-arch cleanup jobs.
 	export XBPS_ARCH="$ARCH" XBPS_TARGET_ARCH="$ARCH"
-	surf_auth_check
+	package_transport_init
 	[ -n "$PRIV_KEY" ]     || fatal 'PRIV_KEY is required'
 
 	_builddir="${BUILDDIR:-$(pwd)}"
@@ -1150,7 +1340,7 @@ do_upload() {
 	_work_dir=$(mktemp -d)
 
 	echo '==> Fetching remote package list'
-	if ! _remote_list=$(fetch_remote_list "$_arch_dir"); then
+	if ! _remote_list=$(package_list "$_arch_dir"); then
 		fatal 'could not list the remote package directory; refusing to upload with unknown remote state'
 	fi
 	[ -z "$_remote_list" ] && echo '  Note: remote package list is empty (repo empty or first run)'
@@ -1160,7 +1350,7 @@ do_upload() {
 		cd "$_work_dir" || exit 1
 
 		echo '==> Downloading repodata'
-		fetch_repodata "${_arch_dir}/${ARCH}-repodata" "${ARCH}-repodata"
+		package_fetch_repodata "${_arch_dir}/${ARCH}-repodata" "${ARCH}-repodata"
 		case $? in
 			0) ;;
 			1)
@@ -1186,12 +1376,42 @@ do_upload() {
 			if [ "$_depleted" -eq 1 ]; then
 				echo "  ==> Index appears depleted; repairing by re-downloading all ${_remote_count} remote packages"
 				_repair_failed=0
-				printf '%s\n' "$_remote_list" | while IFS= read -r _rp; do
+				printf '%s\n' "$_remote_list" > "${PWD}/repair-packages.txt"
+				while IFS= read -r _rp; do
 					[ -n "$_rp" ] || continue
-					_rp_path=$(surf_api_path "${_arch_dir}/${_rp}") || continue
-					surf_cli get "$_rp_path" > "${_rp}" 2>/dev/null || true
-					surf_cli get "${_rp_path}.sig2" > "${_rp}.sig2" 2>/dev/null || true
-				done
+					if ! package_get "${_arch_dir}/${_rp}" "${_rp}"; then
+						echo "  failed to download ${_rp}" >&2
+						_repair_failed=1
+						break
+					fi
+					if [ ! -s "${_rp}" ]; then
+						echo "  empty download for ${_rp}" >&2
+						_repair_failed=1
+						break
+					fi
+					package_get "${_arch_dir}/${_rp}.sig2" "${_rp}.sig2"
+					_rp_sig_rc=$?
+					if [ "$_rp_sig_rc" -eq 1 ]; then
+						# Confirmed missing old signature remains the existing policy.
+						rm -f "${_rp}.sig2"
+					elif [ "$_rp_sig_rc" -ne 0 ]; then
+						echo "  failed to download ${_rp}.sig2" >&2
+						_repair_failed=1
+						break
+					elif [ ! -s "${_rp}.sig2" ]; then
+						echo "  empty download for ${_rp}.sig2" >&2
+						_repair_failed=1
+						break
+					elif ! verify_package_signature "${_rp}.sig2" "${_rp}"; then
+						echo "  invalid signature for ${_rp}" >&2
+						_repair_failed=1
+						break
+					fi
+				done < "${PWD}/repair-packages.txt"
+				rm -f "${PWD}/repair-packages.txt"
+				if [ "$_repair_failed" -ne 0 ]; then
+					fatal "==> index repair failed: could not download every remote package; refusing to publish an incomplete index"
+				fi
 				rm -f "${ARCH}-repodata"
 				if ls ./*."${ARCH}".xbps >/dev/null 2>&1; then
 					xbps-rindex -a ./*."${ARCH}".xbps 2>/dev/null || _repair_failed=1
@@ -1208,49 +1428,6 @@ do_upload() {
 		_srcpkgs_count=$(find "${SCRIPT_DIR}/${SRCPKGS}" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
 		if [ "${_srcpkgs_count}" -eq 0 ]; then
 			fatal "==> refusing to publish: srcpkgs directory is empty or missing"
-		fi
-
-		# Sanity check: the downloaded index should advertise roughly as many
-		# packages as the remote directory lists. A large gap means the index
-		# is stale or truncated and publishing now would shrink the repo.
-		if [ -f "${ARCH}-repodata" ]; then
-			_rd_count=$(python3 "${REPODATA_LIST_PY}" "${ARCH}-repodata" 2>/dev/null | wc -l)
-			_remote_count=$(printf '%s\n' "$_remote_list" | grep -c '\.xbps$' || true)
-			echo "  remote repodata advertises ${_rd_count} packages; remote dir lists ${_remote_count} files"
-			_depleted=0
-			if [ "${_remote_count}" -gt 0 ] && [ "$_rd_count" -lt $(( _remote_count / 2 )) ]; then
-				_depleted=1
-			fi
-			if [ "${_remote_count}" -gt 0 ] && [ ! -s "${ARCH}-repodata" ]; then
-				_depleted=1
-			fi
-			if [ "$_depleted" -eq 1 ]; then
-				echo "  ==> Index appears depleted; repairing by re-downloading all ${_remote_count} remote packages"
-				_repair_failed=0
-				printf '%s\n' "$_remote_list" | while IFS= read -r _rp; do
-					[ -n "$_rp" ] || continue
-					_rp_path=$(surf_api_path "${_arch_dir}/${_rp}") || continue
-					if ! surf_cli get "$_rp_path" > "${_rp}" 2>/dev/null; then
-						echo "  failed to download ${_rp}" >&2
-					fi
-					if [ ! -s "${_rp}" ]; then
-						echo "  empty download for ${_rp}" >&2
-					fi
-					# signature
-					surf_cli get "${_rp_path}.sig2" > "${_rp}.sig2" 2>/dev/null || true
-				done
-				# Rebuild repodata from scratch using downloaded files
-				rm -f "${ARCH}-repodata"
-				if ls ./*."${ARCH}".xbps >/dev/null 2>&1; then
-					xbps-rindex -a ./*."${ARCH}".xbps 2>/dev/null || _repair_failed=1
-				fi
-				if [ "$_repair_failed" -ne 0 ]; then
-					fatal "==> index repair failed"
-				fi
-				echo "  ==> repair complete"
-				_rd_count=$(python3 "${REPODATA_LIST_PY}" "${ARCH}-repodata" 2>/dev/null | wc -l)
-				echo "  repaired repodata advertises ${_rd_count} packages"
-			fi
 		fi
 
 		# xbps-src drops every architecture into one binpkgs/, so an
@@ -1278,9 +1455,22 @@ do_upload() {
 			# independent of srcpkgs/ presence. Merge into the strip list.
 			echo '==> Adding explicitly-purged packages to strip list'
 			for _p in $SURF_PURGE_PACKAGES; do
-				grep -qx "$_p" "${PWD}/orphans.txt" 2>/dev/null || printf '%s\n' "$_p" >> "${PWD}/orphans.txt"
+				grep -Fqx -- "$_p" "${PWD}/orphans.txt" 2>/dev/null || printf '%s\n' "$_p" >> "${PWD}/orphans.txt"
 			done
 			sort -u -o "${PWD}/orphans.txt" "${PWD}/orphans.txt" 2>/dev/null || true
+		fi
+
+		# Explicit purges win over build artifacts and files downloaded for index
+		# repair. Do not feed a purged name back to xbps-rindex or upload its files.
+		if [ -s "${PWD}/orphans.txt" ]; then
+			for _staged in ./*."${ARCH}".xbps ./*."${ARCH}".xbps.sig2; do
+				[ -f "$_staged" ] || continue
+				_fname=${_staged##*/}
+				_name=$(pkg_name "${_fname%.sig2}")
+				if grep -Fqx -- "$_name" "${PWD}/orphans.txt"; then
+					rm -f -- "$_staged" || fatal "==> could not exclude purged file ${_fname}"
+				fi
+			done
 		fi
 
 		# Snapshot the remote index BEFORE stripping orphans. The strip block below
@@ -1330,7 +1520,7 @@ do_upload() {
 		if [ -s "${PWD}/orphans.txt" ] && [ -f "$_pre_index_list" ]; then
 			while IFS= read -r _orph; do
 				[ -n "$_orph" ] || continue
-				grep -qx "$_orph" "$_pre_index_list" && _pruned_present=$((_pruned_present + 1)) || true
+				grep -Fqx -- "$_orph" "$_pre_index_list" && _pruned_present=$((_pruned_present + 1)) || true
 			done < "${PWD}/orphans.txt"
 			echo "  ${_pruned_present} removed package(s) were present in the remote index"
 		fi
@@ -1407,7 +1597,7 @@ do_upload() {
 		for _file in ./*."${ARCH}".xbps ./*."${ARCH}".xbps.sig2; do
 			[ -f "$_file" ] || continue
 			_fname=$(basename "$_file")
-			upload_file "$_file" "${_arch_dir}" || _upload_failed=1
+			package_put "$_file" "${_arch_dir}" || _upload_failed=1
 		done
 		if [ "$_upload_failed" -ne 0 ]; then
 			fatal '==> Error: one or more package uploads failed; remote repodata left untouched'
@@ -1421,15 +1611,19 @@ do_upload() {
 			# newer/equal (mtime/size). Force a fresh mtime so the client always
 			# uploads and overwrites the remote index (rewrite, not delete).
 			touch -- "$_file"
-			upload_file "$_file" "${_arch_dir}" \
+			package_put "$_file" "${_arch_dir}" \
 				|| fatal "==> Error: failed to upload ${_fname}"
 		done
 
-		# Verify the published index actually landed. A deliberate rename/removal
-		# legitimately shrinks the index (orphans pruned) while new packages grow it
-		# back; only a shrink beyond that budget signals a stale or truncated index.
+		# A successful put can leave the old index in place. Compare exact bytes
+		# before any cleanup: a stale index can still meet the package count floor.
 		_verify_tmp=$(mktemp)
-		if fetch_repodata "${_arch_dir}/${ARCH}-repodata" "$_verify_tmp" >/dev/null 2>&1; then
+		if package_fetch_repodata "${_arch_dir}/${ARCH}-repodata" "$_verify_tmp" >/dev/null 2>&1; then
+			if ! cmp -s "${ARCH}-repodata" "$_verify_tmp"; then
+				rm -f "$_verify_tmp"
+				fatal '==> published index differs from the uploaded index; refusing to delete package files'
+			fi
+			# Independently guard against unintended shrinkage in the local index.
 			_new_rd_count=$(python3 "${REPODATA_LIST_PY}" "$_verify_tmp" 2>/dev/null | wc -l)
 			echo "  published repodata advertises ${_new_rd_count} packages"
 			_expected=$(( ${_rd_count:-0} - _pruned_present + _added_new ))
@@ -1445,10 +1639,12 @@ do_upload() {
 
 		# Garbage-collect old versions only after every replacement package and
 		# the updated index have been successfully published.
-		gc_old_versions "$_remote_list"
+		_cleanup_failed=0
+		gc_old_versions "$_remote_list" || _cleanup_failed=1
 
 		# Safe only now: the index no longer references these files.
-		delete_orphan_files "${PWD}/orphans.txt" "$_remote_list"
+		delete_orphan_files "${PWD}/orphans.txt" "$_remote_list" || _cleanup_failed=1
+		[ "$_cleanup_failed" -eq 0 ] || fatal '==> index published, but package cleanup failed; retry publication to finish cleanup'
 
 	)
 	_upload_status=$?
@@ -2764,7 +2960,7 @@ main() {
 		check_upstream
 	fi
 	if [ "$_do_packages" = 1 ]; then
-		do_upload
+		do_upload || return $?
 	fi
 	return ${_cf_rc:-0}
 }

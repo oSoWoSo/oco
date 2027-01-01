@@ -86,6 +86,27 @@ class BuildDetectTests(unittest.TestCase):
         self.bump("zalos")
         self.assert_changes(self.detect(), ["zalos"])
 
+    def test_new_branch_uses_common_history_not_upstream_only_changes(self):
+        self.git("checkout", "-qb", "feature")
+        self.bump("zalos")
+        self.git("checkout", "-qb", "upstream", self.base)
+        upstream = self.repo / "srcpkgs/upstream-only/template"
+        upstream.parent.mkdir()
+        upstream.write_text("pkgname=upstream-only\nversion=1\nrevision=1\n")
+        self.git("update-ref", "refs/remotes/origin/OCO", self.bump("luciole"))
+        self.git("checkout", "-q", "feature")
+        self.assert_changes(self.detect(), ["zalos"])
+
+    def test_existing_branch_detects_removal_of_feature_only_package(self):
+        transient = self.repo / "srcpkgs/transient/template"
+        transient.parent.mkdir()
+        transient.write_text("pkgname=transient\nversion=1\nrevision=1\n")
+        before = self.commit("add feature-only package")
+        self.assert_changes(self.detect(), ["transient"])
+        shutil.rmtree(transient.parent)
+        self.bump("zalos")
+        self.assert_changes(self.detect(before), ["zalos"], "transient")
+
     def test_existing_branch_uses_push_range_not_other_branch_changes(self):
         before = self.bump("luciole")
         self.bump("zalos")

@@ -14,4 +14,4 @@ fi
 
 export USER LOGNAME="$USER" HOME SHELL
 set -f
-exec chpst -u "$USER" tuios "$1" ${OPTS:-}
+exec setpriv --reuid="$USER" --regid="$gid" --init-groups tuios "$1" ${OPTS:-}

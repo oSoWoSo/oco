@@ -208,7 +208,25 @@ def _parse_href(href: Optional[str]) -> tuple[tuple[str, ...], bool]:
         raise ProtocolError('invalid DAV href')
     if any(ch in href for ch in '\\?#') or _CONTROL_OR_SPACE.search(href):
         raise ProtocolError('invalid DAV href')
-    if href.startswith('//') or not href.startswith(WEBDAV_ROOT):
+    if href.startswith('//'):
+        raise ProtocolError('DAV href outside WebDAV root')
+    try:
+        parsed = urlsplit(href)
+        if parsed.scheme or parsed.netloc:
+            if (
+                parsed.scheme.lower() != 'https'
+                or parsed.hostname != PRODUCTION_HOST
+                or parsed.port not in (None, 443)
+                or parsed.username is not None
+                or parsed.password is not None
+                or parsed.query
+                or parsed.fragment
+            ):
+                raise ProtocolError('DAV href outside WebDAV root')
+            href = parsed.path
+    except ValueError:
+        raise ProtocolError('invalid DAV href') from None
+    if not href.startswith(WEBDAV_ROOT):
         raise ProtocolError('DAV href outside WebDAV root')
     if href == WEBDAV_ROOT:
         return (), False

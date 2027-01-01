@@ -131,7 +131,8 @@ class WebDAVTransportTest(unittest.TestCase):
             ('encoded slash', 207, multistatus(good, entry(DAV_ARCH + '/a%2fb.xbps'))),
             ('encoded newline', 207, multistatus(good, entry(DAV_ARCH + '/a%0Ab.xbps'))),
             ('invalid encoding', 207, multistatus(good, entry(DAV_ARCH + '/bad%FF.xbps'))),
-            ('credential URL', 207, multistatus(good, entry('https://fixture-token@example.invalid' + DAV_ARCH))),
+            ('credential URL', 207, multistatus(good, entry('https://***@example.invalid' + DAV_ARCH))),
+            ('foreign origin URL', 207, multistatus(good, entry('https://repo.osowoso.org.evil.invalid' + DAV_ARCH))),
             ('unauthorized', 401, b''),
             ('forbidden', 403, b''),
             ('unavailable', 503, b''),
@@ -145,6 +146,14 @@ class WebDAVTransportTest(unittest.TestCase):
                     self.assertGreater(len(server.requests), 1)
                 else:
                     self.assertEqual(len(server.requests), 1)
+
+    def test_list_accepts_same_origin_absolute_hrefs(self):
+        hrefs = multistatus(
+            entry('https://repo.osowoso.org' + DAV_ARCH, collection=True),
+            entry('https://repo.osowoso.org' + DAV_ARCH + '/first.xbps'),
+        )
+        with dav_server(lambda req: req.reply(207, hrefs)) as server:
+            self.assertEqual(self.cli(server, 'list', ARCH), (0, 'first.xbps\n', ''))
 
     def test_empty_collection(self):
         for listing in (multistatus(), multistatus(entry(DAV_ARCH, collection=True))):

@@ -45,6 +45,7 @@
 !/srcpkgs/aquamarine
 !/srcpkgs/aquamarine-devel
 !/srcpkgs/artcraft-suite
+!/srcpkgs/askr
 !/srcpkgs/better-sqlite3
 !/srcpkgs/betterbird
 !/srcpkgs/betterbird-i18n
@@ -220,6 +221,10 @@
 !/srcpkgs/gridcraft
 !/srcpkgs/gum-panel
 !/srcpkgs/helium-browser-bin
+!/srcpkgs/helium-browser-bin-hyphen
+!/srcpkgs/helium-browser-bin-i18n
+!/srcpkgs/helium-browser-bin-qt5
+!/srcpkgs/helium-browser-bin-qt6
 !/srcpkgs/herdr
 !/srcpkgs/hister
 !/srcpkgs/hyprcursor
@@ -394,7 +399,10 @@
 !/srcpkgs/simplex-chat-desktop
 !/srcpkgs/skia-ladybird
 !/srcpkgs/skia-ladybird-devel
+!/srcpkgs/sniffnet
+!/srcpkgs/socket-activate
 !/srcpkgs/soundcraft
+!/srcpkgs/spotatui
 !/srcpkgs/surfer-cli
 !/srcpkgs/surfer-server
 !/srcpkgs/surge-xt

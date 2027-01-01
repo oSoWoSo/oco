@@ -18,6 +18,7 @@ on:
       - '!WIP/**'
       - '!autobump/**'
       - '!T-autobump/**'
+      - '!testing'
     paths:
       - 'srcpkgs/**'
   pull_request:

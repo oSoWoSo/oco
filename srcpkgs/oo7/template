@@ -1,7 +1,7 @@
 # Template file for 'oo7'
 pkgname=oo7
 version=0.7.3
-revision=1
+revision=2
 build_style=cargo
 make_check_args="-p oo7 -p oo7-daemon -p kwallet-parser"
 hostmakedepends="gettext maturin python3-installer python3-packaging-bootstrap"

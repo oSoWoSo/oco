@@ -15,9 +15,11 @@ license="MIT"
 homepage="https://github.com/Gaurav-Gosain/tuios"
 distfiles="https://github.com/Gaurav-Gosain/tuios/archive/refs/tags/v${version}.tar.gz"
 checksum=712b3e123fbfa320275c5d6433cb2a14a00f73eda1096207971a4d037caed2b9
+conf_files="/etc/sv/tuios/conf /etc/sv/tuios-ssh/conf"
 
 post_install() {
 	vlicense LICENSE
+	vinstall "$FILESDIR/tuios-run" 755 usr/libexec
 	vsv tuios
 	vsv tuios-ssh
 	f=$(find "$GOPATH/bin" -name $pkgname)

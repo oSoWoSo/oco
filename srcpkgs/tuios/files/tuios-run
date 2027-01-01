@@ -1,0 +1,17 @@
+#!/bin/sh
+set -e
+. ./conf
+
+: "${TUIOS_USER:?Set TUIOS_USER to a non-root account in the service conf}"
+entry=$(getent passwd "$TUIOS_USER")
+IFS=: read -r USER password uid gid gecos HOME SHELL <<EOF
+$entry
+EOF
+if [ "$USER" != "$TUIOS_USER" ] || [ "$uid" -eq 0 ] || [ -z "$HOME" ]; then
+	echo "TUIOS_USER must name a non-root account with a home directory"
+	exit 1
+fi
+
+export USER LOGNAME="$USER" HOME SHELL
+set -f
+exec chpst -u "$USER" tuios "$1" ${OPTS:-}

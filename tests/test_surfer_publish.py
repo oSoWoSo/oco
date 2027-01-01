@@ -805,6 +805,16 @@ class WorkflowTransportContractTests(unittest.TestCase):
         self.assertIs(concurrency["cancel-in-progress"], False)
         self.assertEqual(concurrency["queue"], "max")
 
+    def test_testing_rebase_configures_a_committer_identity(self):
+        sync = (ROOT / ".github/workflows/sync-testing.yml").read_text()
+        name = 'git -C oco config user.name "github-actions[bot]"'
+        email = 'git -C oco config user.email "41898282+github-actions[bot]@users.noreply.github.com"'
+        rebase = 'git -C oco rebase origin/OCO'
+        self.assertIn(name, sync)
+        self.assertIn(email, sync)
+        self.assertLess(sync.index(name), sync.index(rebase))
+        self.assertLess(sync.index(email), sync.index(rebase))
+
 
 if __name__ == "__main__":
     unittest.main()

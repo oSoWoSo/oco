@@ -1,3 +1,8 @@
+# Set this to the non-root account that owns the TUIOS sessions.
+TUIOS_USER=
+# If the client uses a custom runtime directory, set it here too.
+# export XDG_RUNTIME_DIR=/path/to/runtime
+
 # Options passed to the tuios SSH server.
 # See `tuios ssh --help` for available flags.
 OPTS=

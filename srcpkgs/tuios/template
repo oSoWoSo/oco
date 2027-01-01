@@ -1,7 +1,7 @@
 # Template file for 'tuios'
 pkgname=tuios
 version=0.14.0
-revision=1
+revision=2
 build_style=go
 build_helper=qemu
 go_import_path="github.com/Gaurav-Gosain/tuios"
@@ -18,6 +18,8 @@ checksum=712b3e123fbfa320275c5d6433cb2a14a00f73eda1096207971a4d037caed2b9
 
 post_install() {
 	vlicense LICENSE
+	vsv tuios
+	vsv tuios-ssh
 	f=$(find "$GOPATH/bin" -name $pkgname)
 	for shell in bash fish zsh; do
 		vtargetrun "$f" completion "$shell" > "completion.$shell"

@@ -1,0 +1,78 @@
+Give the test dashboard its own controlling terminal. It opens /dev/tty
+before falling back to stdin, so attaching only the standard streams to
+an isolated PTY lets it draw on the invoking terminal instead. Close the
+parent's slave handle on start so the reader unblocks if the dashboard
+exits or the existing context timeout kills it.
+
+--- a/cmd/tuios/tml_export_test.go
++++ b/cmd/tuios/tml_export_test.go
+@@ -14,7 +14,7 @@
+ 	"time"
+ 
+ 	"github.com/Gaurav-Gosain/tuios/internal/release"
+-	"github.com/charmbracelet/x/xpty"
++	"github.com/creack/pty"
+ 	"tuios.dev/cell"
+ 	"tuios.dev/ui"
+ 	"tuios.dev/ui/cli/editor"
+@@ -192,23 +192,26 @@
+ 		lines[i] = strings.TrimPrefix(lines[i], "  ")
+ 	}
+ 	want := strings.TrimRight(strings.Join(lines, "\n"), "\n")
+-	pty, err := xpty.NewPty(w, h)
+-	if err != nil {
+-		t.Fatal(err)
+-	}
+-	defer pty.Close()
+ 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+ 	defer cancel()
+ 	cmd := exec.CommandContext(ctx, app)
+ 	cmd.Env = append(os.Environ(), "TERM=xterm-256color", "NO_COLOR=")
+-	if err := pty.Start(cmd); err != nil {
++	terminal, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: w, Rows: h})
++	if err != nil {
+ 		t.Fatal(err)
+ 	}
++	defer func() {
++		if cmd.ProcessState == nil {
++			_ = cmd.Process.Kill()
++			_ = cmd.Wait()
++		}
++	}()
++	defer terminal.Close()
+ 	term := vt.New(w, h)
+ 	defer term.Close()
+ 	buf := make([]byte, 8192)
+ 	for {
+-		n, err := pty.Read(buf)
++		n, err := terminal.Read(buf)
+ 		if err != nil {
+ 			t.Fatalf("read: %v\n%s", err, term.String())
+ 		}
+@@ -221,7 +224,7 @@
+ 	if got != want {
+ 		t.Errorf("runner:\n%q\nrender:\n%q", got, want)
+ 	}
+-	_, _ = pty.Write([]byte("s"))
++	_, _ = terminal.Write([]byte("s"))
+ 	if err := cmd.Wait(); err != nil {
+ 		t.Fatal(err)
+ 	}
+--- a/go.mod
++++ b/go.mod
+@@ -24,6 +24,7 @@
+ 	github.com/charmbracelet/x/windows v0.2.2
+ 	github.com/charmbracelet/x/xpty v0.1.4
+ 	github.com/coder/websocket v1.8.15
++	github.com/creack/pty v1.1.24
+ 	github.com/ebitengine/purego v0.11.2
+ 	github.com/epilande/go-devicons v0.0.0-20250505162540-0661cab71a28
+ 	github.com/fsnotify/fsnotify v1.10.1
+@@ -78,7 +79,6 @@
+ 	github.com/charmbracelet/x/termios v0.1.1 // indirect
+ 	github.com/clipperhouse/displaywidth v0.11.0 // indirect
+ 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
+-	github.com/creack/pty v1.1.24 // indirect
+ 	github.com/dlclark/regexp2/v2 v2.2.1 // indirect
+ 	github.com/dunglas/httpsfv v1.1.1 // indirect
+ 	github.com/go-logfmt/logfmt v0.6.1 // indirect

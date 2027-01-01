@@ -338,6 +338,8 @@ def _validate_listing_entries(
     expected: tuple[str, ...],
     arch: str,
     label: str,
+    *,
+    include_signatures: bool = False,
 ) -> list[str]:
     packages: list[str] = []
     for decoded, trailing, is_collection in entries:
@@ -354,7 +356,11 @@ def _validate_listing_entries(
             raise ProtocolError(f'{label} failed: invalid DAV file href')
         if _CONTROL.search(name) or any(ch in name for ch in '/\\?#'):
             raise ProtocolError(f'{label} failed: invalid DAV file name')
-        if name.endswith('.xbps') and not name.endswith('.xbps.sig2'):
+        if name.endswith('.xbps.sig2'):
+            if include_signatures:
+                _validate_filename(arch, name)
+                packages.append(name)
+        elif name.endswith('.xbps'):
             _validate_filename(arch, name)
             packages.append(name)
     return sorted(packages)
@@ -693,7 +699,7 @@ class WebDAVTransport:
             return ProtocolError(message)
         return WebDAVError(message)
 
-    def list(self, remote: str) -> list[str]:
+    def list(self, remote: str, *, include_signatures: bool = False) -> list[str]:
         channel, arch, _ = _parse_remote(remote, directory=True)
         expected = _expected_components(channel, arch)
         path = _dav_collection_path(channel, arch)
@@ -723,7 +729,10 @@ class WebDAVTransport:
                     conn, resp, 'PROPFIND', path, request_deadline, limit=_MAX_XML_BYTES,
                 ))
                 entries = _parse_multistatus(b''.join(chunks), label=label)
-                return _validate_listing_entries(entries, expected, arch, label)
+                return _validate_listing_entries(
+                    entries, expected, arch, label,
+                    include_signatures=include_signatures,
+                )
             finally:
                 self._close(conn, resp)
 
@@ -972,7 +981,8 @@ class WebDAVTransport:
 
 
 def _usage() -> str:
-    return 'usage: webdav-transport.py list REMOTE | get REMOTE FILE | put FILE REMOTE | delete REMOTE'
+    return ('usage: webdav-transport.py list REMOTE | list-files REMOTE | '
+            'get REMOTE FILE | put FILE REMOTE | delete REMOTE')
 
 
 def main(
@@ -985,7 +995,9 @@ def main(
         print(_usage(), file=sys.stderr)
         return 2
     command, rest = args[0], args[1:]
-    expected_count = {'list': 1, 'get': 2, 'put': 2, 'delete': 1}.get(command)
+    expected_count = {
+        'list': 1, 'list-files': 1, 'get': 2, 'put': 2, 'delete': 1,
+    }.get(command)
     if expected_count is None or len(rest) != expected_count:
         print(_usage(), file=sys.stderr)
         return 2
@@ -993,8 +1005,8 @@ def main(
         transport = WebDAVTransport(
             connection_factory=_connection_factory,
         )
-        if command == 'list':
-            names = transport.list(rest[0])
+        if command in ('list', 'list-files'):
+            names = transport.list(rest[0], include_signatures=command == 'list-files')
             if names:
                 sys.stdout.write('\n'.join(names) + '\n')
         elif command == 'get':

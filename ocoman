@@ -580,10 +580,17 @@ fetch_remote_list() {
 		echo "Error: surfer get ${1} failed (rc=${_frlc_rc}): ${_frlc_out}" >&2
 		return "$_frlc_rc"
 	fi
-	printf '%s\n' "$_frlc_out" \
-		| grep '\.xbps$' \
-		| grep -v '/$' \
-		| sed 's|.*/||'
+	if [ "${2:-}" = "files" ]; then
+		printf '%s\n' "$_frlc_out" \
+			| grep -E '\.xbps(\.sig2)?$' \
+			| grep -v '/$' \
+			| sed 's|.*/||'
+	else
+		printf '%s\n' "$_frlc_out" \
+			| grep '\.xbps$' \
+			| grep -v '/$' \
+			| sed 's|.*/||'
+	fi
 }
 
 # Delete one remote file, given its path relative to the API root.
@@ -688,6 +695,22 @@ package_list() {
 		webdav)
 			_pl_path=$(surf_api_path "$1") || return 1
 			python3 "$WEBDAV_TRANSPORT_PY" list "$_pl_path"
+			;;
+		*)
+			echo "Unsupported package transport: ${_PKG_TRANSPORT:-}" >&2
+			return 1
+			;;
+	esac
+}
+
+package_file_list() {
+	case "${_PKG_TRANSPORT:-webdav}" in
+		surfer)
+			fetch_remote_list "$1" files
+			;;
+		webdav)
+			_pfl_path=$(surf_api_path "$1") || return 1
+			python3 "$WEBDAV_TRANSPORT_PY" list-files "$_pfl_path"
 			;;
 		*)
 			echo "Unsupported package transport: ${_PKG_TRANSPORT:-}" >&2
@@ -839,11 +862,13 @@ delete_orphan_files() {
 	# Args:
 	#   $1: path to orphan PACKAGE NAMES (one per line)
 	#   $2: remote pkg list (one filename per line)
+	#   $3: remote package files, including signatures (one filename per line)
 	[ -s "$1" ] || return 0
 	echo '==> Deleting orphan package files'
 	_orphans_list="$1"
 	_remote_list="$2"
-	printf '%s\n' "$_remote_list" | while IFS= read -r _remote_pkg; do
+	_remote_files="$3"
+	if ! printf '%s\n' "$_remote_list" | while IFS= read -r _remote_pkg; do
 		[ -n "$_remote_pkg" ] || continue
 		_pkg=$(pkg_name "${_remote_pkg%.xbps}")
 		if grep -Fqx -- "$_pkg" "$_orphans_list"; then
@@ -852,6 +877,23 @@ delete_orphan_files() {
 			package_delete "/${ARCH}/${_remote_pkg}.sig2" &&
 				package_delete "/${ARCH}/${_remote_pkg}" || exit 1
 		fi
+	done; then
+		return 1
+	fi
+	# A failed archive PUT can leave its signature behind even though package_list
+	# correctly omits the missing .xbps. Remove such signatures by matching their
+	# archive basename to the explicit/pruned orphan list.
+	printf '%s\n' "$_remote_files" | while IFS= read -r _remote_file; do
+		case "$_remote_file" in
+			*.xbps.sig2)
+				_archive=${_remote_file%.sig2}
+				printf '%s\n' "$_remote_list" | grep -Fqx -- "$_archive" && continue
+				_pkg=$(pkg_name "$_archive")
+				if grep -Fqx -- "$_pkg" "$_orphans_list"; then
+					package_delete "/${ARCH}/${_remote_file}" || exit 1
+				fi
+				;;
+		esac
 	done
 }
 
@@ -1643,7 +1685,14 @@ do_upload() {
 		gc_old_versions "$_remote_list" || _cleanup_failed=1
 
 		# Safe only now: the index no longer references these files.
-		delete_orphan_files "${PWD}/orphans.txt" "$_remote_list" || _cleanup_failed=1
+		if [ -s "${PWD}/orphans.txt" ]; then
+			if _remote_files=$(package_file_list "$_arch_dir"); then
+				delete_orphan_files "${PWD}/orphans.txt" "$_remote_list" "$_remote_files" || _cleanup_failed=1
+			else
+				echo '  Warning: cannot list package signatures for orphan cleanup' >&2
+				_cleanup_failed=1
+			fi
+		fi
 		[ "$_cleanup_failed" -eq 0 ] || fatal '==> index published, but package cleanup failed; retry publication to finish cleanup'
 
 	)

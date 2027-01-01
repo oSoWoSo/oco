@@ -636,6 +636,18 @@ class PublishTests(unittest.TestCase):
         self.assert_purged()
         self.assertEqual(calls, read_back)
 
+    def test_purge_removes_signature_orphan_without_archive(self):
+        for transport in (None, "surfer"):
+            with self.subTest(transport=transport or "webdav"):
+                if transport is not None:
+                    self.create_package("gone-1.0_1", self.remote)
+                    self.index_packages(GONE, KEEP)
+                (self.remote / GONE).unlink()
+                result, calls = self.publish(transport=transport)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(f"del {GONE}.sig2", calls)
+                self.assert_purged()
+
     def test_stale_index_left_live_by_silently_skipped_upload_never_deletes(self):
         before = self.index.read_bytes()
         result, calls = self.publish("stale-read", transport="surfer")

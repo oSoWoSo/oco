@@ -413,11 +413,19 @@ assert_eq "$(wc -c <"$_DELETED" | tr -d ' ')" '0'
 
 it 'delete_orphan_files removes the binary and its signature'
 : >"$_DELETED"
-delete_orphan_files "$_orphans" "$(printf '%s\n' 'gone-1.0_1.x86_64.xbps')" >/dev/null 2>&1
+delete_orphan_files "$_orphans" "$(printf '%s\n' 'gone-1.0_1.x86_64.xbps')" \
+	"$(printf '%s\n' 'gone-1.0_1.x86_64.xbps' 'gone-1.0_1.x86_64.xbps.sig2')" >/dev/null 2>&1
 it 'deletes the .xbps'
 assert_eq "$(grep -c '^/x86_64/gone-1\.0_1\.x86_64\.xbps$' "$_DELETED")" '1'
 it 'deletes the .sig2 alongside it'
 assert_eq "$(grep -c '^/x86_64/gone-1\.0_1\.x86_64\.xbps\.sig2$' "$_DELETED")" '1'
+
+it 'delete_orphan_files removes a signature orphan without its archive'
+: >"$_DELETED"
+delete_orphan_files "$_orphans" "$(printf '%s\n' 'keepme-2.0_1.x86_64.xbps')" \
+	"$(printf '%s\n' 'gone-1.0_1.x86_64.xbps.sig2' \
+		'keepme-2.0_1.x86_64.xbps' 'keepme-2.0_1.x86_64.xbps.sig2')" >/dev/null 2>&1
+assert_eq "$(cat "$_DELETED")" '/x86_64/gone-1.0_1.x86_64.xbps.sig2'
 
 it 'delete_orphan_files leaves packages that still have a template'
 assert_eq "$(
@@ -433,7 +441,9 @@ it 'delete_orphan_files ignores an unlisted orphan'
 : >"$_DELETED"
 delete_orphan_files "$(printf '%s\n' 'gone\n')" "$(printf '%s\n' \
 	'gone-1.0_1.x86_64.xbps' \
-	'keepme-1.0_1.x86_64.xbps')" >/dev/null 2>&1
+	'keepme-1.0_1.x86_64.xbps')" "$(printf '%s\n' \
+	'gone-1.0_1.x86_64.xbps' 'gone-1.0_1.x86_64.xbps.sig2' \
+	'keepme-1.0_1.x86_64.xbps' 'keepme-1.0_1.x86_64.xbps.sig2')" >/dev/null 2>&1
 assert_eq "$(
 	grep -c 'keepme' "$_DELETED"
 	true
@@ -1832,7 +1842,9 @@ _PKG_TRANSPORT=surfer
 it 'delete_orphan_files removes the signature before the discoverable binary'
 delete_orphan_files "$_orphan_list" "$(printf '%s\n' \
 	'gone-1.0_1.x86_64.xbps' \
-	'keepme-1.0_1.x86_64.xbps')" >/dev/null 2>&1
+	'keepme-1.0_1.x86_64.xbps')" "$(printf '%s\n' \
+	'gone-1.0_1.x86_64.xbps' 'gone-1.0_1.x86_64.xbps.sig2' \
+	'keepme-1.0_1.x86_64.xbps' 'keepme-1.0_1.x86_64.xbps.sig2')" >/dev/null 2>&1
 assert_eq "$(cat "$_SARGV")" "$(printf 'del -y /x86_64/gone-1.0_1.x86_64.xbps.sig2\ndel -y /x86_64/gone-1.0_1.x86_64.xbps')"
 it '...leaving a package that still has a template alone'
 assert_eq "$(

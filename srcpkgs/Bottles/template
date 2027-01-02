@@ -1,7 +1,7 @@
 # Template file for 'Bottles'
 pkgname=Bottles
 version=67.13
-revision=1
+revision=2
 archs="x86_64*"
 build_style=meson
 hostmakedepends="pkg-config gettext glib-devel blueprint-compiler

@@ -22,7 +22,7 @@
      void testPausedPlayerSleepsAndResumesInPlace() {
          if (!Zalos::Core::Platform::MultimediaSupport::available()) QSKIP("Qt Multimedia backend is not available");
          using Zalos::Core::Media::ZMediaPlayer;
-+        if (Zalos::Core::Media::Audio::listPlaybackDevices().isEmpty())
++        if (Zalos::Core::Media::Audio::listDevices().playback.isEmpty())
 +            QSKIP("no audio device: real-time pacing unmeasurable");
          Zalos::Core::Media::Audio::setNullBackendForTesting(true);
          const auto restore = qScopeGuard([] { Zalos::Core::Media::Audio::setNullBackendForTesting(false); });

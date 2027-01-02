@@ -1,6 +1,6 @@
 # Template file for 'Trilium'
 pkgname=Trilium
-version=0.109.0
+version=0.109.1
 revision=1
 archs="x86_64* aarch64*"
 hostmakedepends="nodejs pnpm12"
@@ -10,7 +10,7 @@ maintainer="zenobit <zen@osowoso.org>"
 license="AGPL-3.0-only"
 homepage="https://github.com/TriliumNext/Trilium"
 distfiles="https://github.com/TriliumNext/Trilium/archive/refs/tags/v${version}.tar.gz"
-checksum=47406c52588e509d6699efbae4928e0fc5e2b1618ec2686500cdba01e3c7250d
+checksum=478a62071b7589e6c949961c7a625afcfd392a9a2f04cec99b06062922aa3977
 nocross="The server bundle selects native SQLite addons for the build architecture"
 nodebug=1
 nostrip=1

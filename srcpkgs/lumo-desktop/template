@@ -8,7 +8,8 @@ archs="x86_64* aarch64*"
 build_helper="rust"
 hostmakedepends="nodejs cargo pkg-config python3 cmake perl"
 makedepends="glib-devel cairo-devel gdk-pixbuf-devel gtk+3-devel pango-devel
- libwebkit2gtk41-devel libsoup3-devel"
+ libwebkit2gtk41-devel libsoup3-devel rust-std"
+depends="libayatana-appindicator"
 short_desc="Desktop app for Lumo, Proton's privacy-first AI assistant"
 maintainer="zenobit <zen@osowoso.org>"
 license="GPL-3.0-only"
@@ -34,7 +35,11 @@ do_build() {
 }
 
 do_install() {
-	vbin src-tauri/target/release/lumo-desktop
+	local _targetdir=src-tauri/target
+	if [ -n "$CROSS_BUILD" ]; then
+		_targetdir="${_targetdir}/${RUST_TARGET}"
+	fi
+	vbin "${_targetdir}/release/lumo-desktop"
 	vinstall "${FILESDIR}/lumo-desktop.desktop" 644 usr/share/applications
 	vinstall src-tauri/icons/32x32.png 644 usr/share/icons/hicolor/32x32/apps me.proton.lumo-app.png
 	vinstall src-tauri/icons/64x64.png 644 usr/share/icons/hicolor/64x64/apps me.proton.lumo-app.png

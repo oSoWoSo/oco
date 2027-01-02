@@ -1,7 +1,7 @@
 # Template file for 'nwg-clipman'
 pkgname=nwg-clipman
 version=0.2.8
-revision=1
+revision=2
 build_style=python3-pep517
 hostmakedepends="python3-setuptools cliphist wl-clipboard python3-wheel"
 makedepends="python3-gobject-devel gtk+3-devel gtk-layer-shell-devel"

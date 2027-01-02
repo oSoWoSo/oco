@@ -1,7 +1,7 @@
 # Template file for 'nwg-panel'
 pkgname=nwg-panel
 version=0.12.4
-revision=1
+revision=2
 build_style=python3-pep517
 hostmakedepends="pkg-config python3-setuptools python3-wheel python3-dasbus"
 makedepends="cairo-devel python3-cairo-devel"

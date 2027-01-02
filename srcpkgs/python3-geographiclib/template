@@ -1,6 +1,6 @@
 # Template file for 'python3-geographiclib'
 pkgname=python3-geographiclib
-version=2.1
+version=2.2.1
 revision=1
 build_style=python3-pep517
 hostmakedepends="python3-setuptools python3-wheel"
@@ -11,7 +11,7 @@ license="MIT"
 homepage="https://geographiclib.sourceforge.io/"
 changelog="https://geographiclib.sourceforge.io/Python/doc/_sources/package.rst.txt"
 distfiles="https://github.com/geographiclib/geographiclib-python/archive/refs/tags/v${version}.tar.gz"
-checksum=a6d32de8fa8fc9d44d6d469e2ec43a8bae532fd7a1d7611e3417500c1768b599
+checksum=2edb812f061669a0b0a734cd222a936d585a9e0fc0e98893c8de591e790cc565
 provides="py3:geographiclib-${version}_${revision}"
 
 post_install() {

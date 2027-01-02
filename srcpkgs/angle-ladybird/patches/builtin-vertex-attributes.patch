@@ -1,0 +1,44 @@
+Keep built-in vertex inputs out of the attribute location allocation.
+Ladybird's WebGL test uses every available attribute alongside gl_VertexID
+and gl_InstanceID. Backport the shared linker fix for the OpenGL backend.
+
+https://github.com/google/angle/commit/de8a3d3522417bc6b66f447b2bfe7d0b9b34af4f
+
+--- a/src/libANGLE/Program.cpp
++++ b/src/libANGLE/Program.cpp
+@@ -2090,6 +2090,7 @@
+     for (ProgramInput &attribute : mState.mExecutable->mProgramInputs)
+     {
+-        // Not set by glBindAttribLocation or by location layout qualifier
+-        if (attribute.getLocation() == -1)
++        // Not set by glBindAttribLocation or by location layout qualifier and not built-in
++        // attribute
++        if (!attribute.isBuiltIn() && attribute.getLocation() == -1)
+         {
+             int regs           = VariableRegisterCount(attribute.getType());
+@@ -2129,14 +2130,16 @@
+     for (const ProgramInput &attribute : mState.mExecutable->getProgramInputs())
+     {
+-        ASSERT(attribute.isActive());
+-        ASSERT(attribute.getLocation() != -1);
+-        unsigned int regs = static_cast<unsigned int>(VariableRegisterCount(attribute.getType()));
+-
+-        unsigned int location = static_cast<unsigned int>(attribute.getLocation());
+-        for (unsigned int r = 0; r < regs; r++)
+-        {
+-            // Built-in active program inputs don't have a bound attribute.
+-            if (!attribute.isBuiltIn())
++        // Built-in active program inputs don't have a bound attribute.
++        if (!attribute.isBuiltIn())
++        {
++            ASSERT(attribute.isActive());
++            ASSERT(attribute.getLocation() != -1);
++            unsigned int regs =
++                static_cast<unsigned int>(VariableRegisterCount(attribute.getType()));
++
++            unsigned int location = static_cast<unsigned int>(attribute.getLocation());
++            for (unsigned int r = 0; r < regs; r++)
+             {
++
+                 mState.mExecutable->mPod.activeAttribLocationsMask.set(location);
+                 mState.mExecutable->mPod.maxActiveAttribLocation =

@@ -238,6 +238,7 @@
 !/srcpkgs/lemonade-server
 !/srcpkgs/lgogdownloader
 !/srcpkgs/libavcodec-ladybird
+!/srcpkgs/libavif-ladybird
 !/srcpkgs/libavutil-ladybird
 !/srcpkgs/libbtrfs
 !/srcpkgs/libbtrfs-devel

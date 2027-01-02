@@ -1,0 +1,73 @@
+Return canonical bytes across the Rust FFI boundaries used by IPC.
+
+Rust 1.99.0 can return a noncanonical C-ABI bool on x86_64. This
+causes navigation snapshots and dedicated worker registration to be
+rejected by the IPC decoder. Return u8 on the Rust side and convert to
+bool in C++, keeping strict validation on the wire. Remove once the
+build toolchain has the fix from Rust 1.99.1 (rust-lang/rust#163911).
+
+--- a/Libraries/LibWeb/Bindings/Rust/src/html/window.rs
++++ b/Libraries/LibWeb/Bindings/Rust/src/html/window.rs
+@@ -887,8 +887,8 @@
+ }
+ 
+ #[unsafe(no_mangle)]
+-pub extern "C" fn web_html_window_has_transient_activation(window: WindowRef) -> bool {
+-    window.has_transient_activation()
++pub extern "C" fn web_html_window_has_transient_activation(window: WindowRef) -> u8 {
++    u8::from(window.has_transient_activation())
+ }
+ 
+ #[unsafe(no_mangle)]
+--- a/Libraries/LibWeb/HTML/Window.cpp
++++ b/Libraries/LibWeb/HTML/Window.cpp
+@@ -32,7 +32,7 @@
+ DOM::RustFFI::CloseWatcherManager* web_html_window_close_watcher_manager(GC::ForeignCell&);
+ Navigation* web_html_window_navigation(GC::ForeignCell&);
+ bool web_html_window_has_sticky_activation(GC::ForeignCell&);
+-bool web_html_window_has_transient_activation(GC::ForeignCell&);
++u8 web_html_window_has_transient_activation(GC::ForeignCell&);
+ bool web_html_window_has_history_action_activation(GC::ForeignCell&);
+ void web_html_consume_user_activation_of_windows_hosted_by(Page&, UserActivationConsumption);
+ void web_html_window_consume_history_action_user_activation(GC::ForeignCell&);
+@@ -124,7 +124,7 @@
+ 
+ bool Window::has_transient_activation() const
+ {
+-    return web_html_window_has_transient_activation(state());
++    return web_html_window_has_transient_activation(state()) != 0;
+ }
+ 
+ bool Window::has_history_action_activation() const
+--- a/Libraries/LibWeb/Bindings/Rust/src/html/dedicated_worker_global_scope.rs
++++ b/Libraries/LibWeb/Bindings/Rust/src/html/dedicated_worker_global_scope.rs
+@@ -212,7 +212,7 @@
+ #[unsafe(no_mangle)]
+ pub extern "C" fn web_html_dedicated_worker_global_scope_is_supported(
+     global_scope: DedicatedWorkerGlobalScopeRef,
+-) -> bool {
+-    global_scope.is_supported()
++) -> u8 {
++    u8::from(global_scope.is_supported())
+ }
+ 
+--- a/Libraries/LibWeb/HTML/DedicatedWorkerGlobalScope.cpp
++++ b/Libraries/LibWeb/HTML/DedicatedWorkerGlobalScope.cpp
+@@ -12,7 +12,7 @@
+ extern "C" {
+ // Defined in Bindings/Rust/src/html/dedicated_worker_global_scope.rs.
+ GC::ForeignCell* web_html_dedicated_worker_global_scope_create(DedicatedWorkerGlobalScope&, GC::ForeignCell& worker_global_scope);
+-bool web_html_dedicated_worker_global_scope_is_supported(GC::ForeignCell&);
++u8 web_html_dedicated_worker_global_scope_is_supported(GC::ForeignCell&);
+ void web_html_dedicated_worker_global_scope_display_ticked(GC::ForeignCell&);
+ void web_html_dedicated_worker_global_scope_display_tick_was_refused(GC::ForeignCell&);
+ }
+@@ -40,7 +40,7 @@
+ 
+ bool DedicatedWorkerGlobalScope::is_supported() const
+ {
+-    return web_html_dedicated_worker_global_scope_is_supported(dedicated_worker_state());
++    return web_html_dedicated_worker_global_scope_is_supported(dedicated_worker_state()) != 0;
+ }
+ 
+ void DedicatedWorkerGlobalScope::display_ticked()

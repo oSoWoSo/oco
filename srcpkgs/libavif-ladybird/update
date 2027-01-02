@@ -1,0 +1,2 @@
+site="https://github.com/AOMediaCodec/libavif/tags"
+pattern='/releases/tag/v\K[0-9.]+(?=")'

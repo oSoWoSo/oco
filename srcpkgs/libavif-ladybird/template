@@ -1,0 +1,31 @@
+# Template file for 'libavif-ladybird'
+pkgname=libavif-ladybird
+version=1.4.2
+revision=1
+archs="x86_64* aarch64*"
+build_style=cmake
+configure_args="-DBUILD_SHARED_LIBS=OFF -DCMAKE_C_VISIBILITY_PRESET=hidden
+ -DAVIF_CODEC_DAV1D=SYSTEM -DAVIF_LIBYUV=SYSTEM"
+hostmakedepends="pkg-config"
+makedepends="libdav1d-devel libyuv-devel"
+depends="libdav1d-devel libyuv-devel"
+short_desc="Private AVIF decoder with libyuv conversion for Ladybird"
+maintainer="zenobit <zen@osowoso.org>"
+license="BSD-2-Clause"
+homepage="https://github.com/AOMediaCodec/libavif"
+distfiles="https://github.com/AOMediaCodec/libavif/archive/refs/tags/v${version}.tar.gz"
+checksum=2b645287340ba5a631d268b551dc2d72bd73ac33335962dd36dcdb6d8366921d
+
+do_check() {
+	local _builddir="${cmake_builddir:-build}"
+	${CC} ${CPPFLAGS} ${CFLAGS} ${LDFLAGS} -Iinclude "${FILESDIR}/check-libyuv.c" \
+		"$_builddir/libavif.a" -ldav1d -lyuv -lm -o "$_builddir/check-libyuv"
+	"$_builddir/check-libyuv"
+}
+
+do_install() {
+	vinstall "${cmake_builddir:-build}/libavif.a" 644 usr/lib libavif-ladybird.a
+	vinstall include/avif/avif.h 644 usr/include/avif-ladybird/avif
+	vinstall "${FILESDIR}/LIBAVIFConfig.cmake" 644 usr/lib/cmake/avif-ladybird
+	vlicense LICENSE
+}

@@ -1,0 +1,17 @@
+Give the WebDriver session history integration suite its own deadline.
+
+The default 120 seconds covers a single short WebDriver test. This suite
+runs many sessions in sequence and hit that outer deadline on both
+AArch64 CI jobs on both attempts. Keep its per-request and per-event
+limits, but let CTest budget up to four minutes for the whole suite.
+
+--- a/Tests/LibWebView/CMakeLists.txt
++++ b/Tests/LibWebView/CMakeLists.txt
+@@ -79,6 +79,7 @@
+     ladybird_python_test(test-webdriver-web-ui-pages-share-a-process.py ARGS $<TARGET_FILE:WebDriver>)
+ 
+     ladybird_python_test(test-webdriver-session-history.py
+         ARGS $<TARGET_FILE:WebDriver>
++        TIMEOUT 240
+         ENVIRONMENT "XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/session-history-data"
+     )

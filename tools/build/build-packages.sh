@@ -51,11 +51,10 @@ for pkg in $PKGS; do
 	arch_flag=''
 	if [ "$BOOTSTRAP" != "$ARCH" ]; then
 		case "$BOOTSTRAP/$ARCH" in
-		x86_64/x86_64-musl)
+		x86_64/x86_64-musl|x86_64/i686)
 			arch_flag="-A $ARCH"
 			;;
 		*)
-			# - Avoid '-A' (amd64 runners lack qemu binfmt -> 'Exec format error').
 			arch_flag="-a $ARCH"
 			;;
 		esac

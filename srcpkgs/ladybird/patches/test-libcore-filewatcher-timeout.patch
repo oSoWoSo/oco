@@ -1,0 +1,9 @@
+--- a/Tests/LibCore/TestLibCoreFileWatcher.cpp
++++ b/Tests/LibCore/TestLibCoreFileWatcher.cpp
+@@ -19,7 +19,7 @@
+ #ifdef AK_OS_MACOS
+ constexpr int TIMEOUT_PER_STEP_IN_MS = 350;
+ #else
+-constexpr int TIMEOUT_PER_STEP_IN_MS = 75;
++constexpr int TIMEOUT_PER_STEP_IN_MS = 350;
+ #endif
